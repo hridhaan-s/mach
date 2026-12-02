@@ -101,12 +101,16 @@ fun DiagnosticsPanel(stats: LinkStats, tel: Telemetry, d: Derived, s: Settings, 
 }
 
 @Composable
-fun SettingsPanel(vm: FlightViewModel, s: Settings, onClose: () -> Unit, modifier: Modifier = Modifier) {
+fun SettingsPanel(vm: FlightViewModel, s: Settings, onTour: () -> Unit, onClose: () -> Unit, modifier: Modifier = Modifier) {
     SidePanel("Settings", onClose, modifier) {
         SectionHeader("Flight")
         Group {
             ListRow("Altitude limit") {
                 Segmented(listOf(10f, 15f, 20f, 30f), s.altLimitM, { "${it.toInt()} m" }) { v -> vm.edit { it.copy(altLimitM = v) } }
+            }
+            RowDivider()
+            ListRow("Units") {
+                Segmented(listOf(false, true), s.feet, { if (it) "ft" else "m" }) { v -> vm.edit { it.copy(feet = v) } }
             }
             RowDivider()
             ListRow("Voice alerts") { Toggle(s.voice) { v -> vm.edit { it.copy(voice = v) } } }
@@ -127,13 +131,23 @@ fun SettingsPanel(vm: FlightViewModel, s: Settings, onClose: () -> Unit, modifie
         )
         SectionHeader("Camera")
         Group {
+            ListRow("Cinematic mode") { Toggle(s.cinematic) { v -> vm.edit { it.copy(cinematic = v) } } }
+            RowDivider()
             ListRow("Enhance image") { Toggle(s.enhance) { v -> vm.edit { it.copy(enhance = v) } } }
             RowDivider()
             ListRow("Grid") { Toggle(s.grid) { v -> vm.edit { it.copy(grid = v) } } }
         }
+        Text(
+            "Cinematic mode: 2.39:1 widescreen with a film grade. Every recording also gets a graded widescreen copy.",
+            style = Hud.footnote.copy(color = Hud.Tertiary), modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+        )
         SectionHeader("About")
         Group {
-            ListRow("Mach") { Text("v0.3 · TEAM HR", style = Hud.footnote) }
+            ListRow("Welcome tour") {
+                Text("Replay", style = Hud.body.copy(color = Hud.Blue), modifier = Modifier.padding(4.dp).clickableNoRipple(onTour))
+            }
+            RowDivider()
+            ListRow("Mach") { Text("v0.4 · TEAM HR", style = Hud.footnote) }
         }
     }
 }

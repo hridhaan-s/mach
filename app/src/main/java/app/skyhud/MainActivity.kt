@@ -17,6 +17,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import app.skyhud.ui.BootScreen
 import app.skyhud.ui.FlightScreen
+import app.skyhud.ui.Onboarding
+import androidx.compose.runtime.collectAsState
 import app.skyhud.ui.FlightViewModel
 
 class MainActivity : ComponentActivity() {
@@ -35,7 +37,12 @@ class MainActivity : ComponentActivity() {
         setContent {
             val vm: FlightViewModel = viewModel()
             var booted by rememberSaveable { mutableStateOf(false) }
-            if (booted) FlightScreen(vm) else BootScreen { booted = true }
+            val settings by vm.settings.collectAsState()
+            when {
+                !booted -> BootScreen { booted = true }
+                !settings.onboarded -> Onboarding { vm.edit { it.copy(onboarded = true) } }
+                else -> FlightScreen(vm)
+            }
         }
     }
 }

@@ -7,11 +7,13 @@ import android.os.Vibrator
 import android.speech.tts.TextToSpeech
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import app.skyhud.data.FlightRecorder
 import app.skyhud.data.LinkState
 import app.skyhud.data.Telemetry
 import app.skyhud.link.DemoLink
 import app.skyhud.link.DroneLink
 import app.skyhud.link.UdpDroneLink
+import app.skyhud.video.Cinematic
 import app.skyhud.video.Recorder
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -32,6 +34,9 @@ data class Settings(
     val grid: Boolean = false,
     val enhance: Boolean = true,
     val diagnostics: Boolean = false,
+    val cinematic: Boolean = false,
+    val feet: Boolean = false,
+    val onboarded: Boolean = false,
 )
 
 enum class Severity { INFO, CAUTION, WARNING }
@@ -67,7 +72,7 @@ class FlightViewModel(app: Application) : AndroidViewModel(app) {
     val derived: StateFlow<Derived> = _derived
 
     val recorder = Recorder(app)
-    private val blackBox = app.skyhud.data.FlightRecorder(app)
+    private val blackBox = FlightRecorder(app)
 
     private var tts: TextToSpeech? = null
     private val vibrator = app.getSystemService(Vibrator::class.java)
@@ -105,6 +110,9 @@ class FlightViewModel(app: Application) : AndroidViewModel(app) {
         grid = prefs.getBoolean("grid", false),
         enhance = prefs.getBoolean("enhance", true),
         diagnostics = prefs.getBoolean("diag", false),
+        cinematic = prefs.getBoolean("cine", false),
+        feet = prefs.getBoolean("feet", false),
+        onboarded = prefs.getBoolean("onboarded", false),
     )
 
     fun edit(f: (Settings) -> Settings) {
@@ -114,6 +122,7 @@ class FlightViewModel(app: Application) : AndroidViewModel(app) {
             .putFloat("limit", s.altLimitM).putInt("unit", s.altUnit.ordinal)
             .putBoolean("voice", s.voice).putBoolean("grid", s.grid)
             .putBoolean("enhance", s.enhance).putBoolean("diag", s.diagnostics)
+            .putBoolean("cine", s.cinematic).putBoolean("feet", s.feet).putBoolean("onboarded", s.onboarded)
             .apply()
     }
 
@@ -228,7 +237,13 @@ class FlightViewModel(app: Application) : AndroidViewModel(app) {
     fun toggleRecord() {
         if (recorder.isRecording) {
             recorder.stop(); recJob?.cancel()
-            flash("Saved to Movies/Mach")
+            val src = recorder.lastSaved
+            if (settings.value.cinematic && src != null) {
+                flash("Saved · making cinematic copy…")
+                Cinematic.export(getApplication(), src) { ok ->
+                    flash(if (ok) "Cinematic copy saved" else "Cinematic copy failed")
+                }
+            } else flash("Saved to Movies/Mach")
         } else if (source.value == Source.DEMO) {
             flash("Recording needs the drone feed")
         } else if (recorder.start()) {

@@ -25,6 +25,9 @@ class Recorder(private val context: Context) {
     private var firstPts = -1L
     private var pfd: ParcelFileDescriptor? = null
     private var pendingUri: android.net.Uri? = null
+    /** The last finished recording, for making a cinematic copy. */
+    var lastSaved: android.net.Uri? = null
+        private set
     var isRecording = false
         private set
 
@@ -95,6 +98,7 @@ class Recorder(private val context: Context) {
             if (Build.VERSION.SDK_INT >= 29) {
                 if (track >= 0) {
                     context.contentResolver.update(uri, ContentValues().apply { put(MediaStore.Video.Media.IS_PENDING, 0) }, null, null)
+                    lastSaved = uri
                 } else context.contentResolver.delete(uri, null, null)
             }
         }

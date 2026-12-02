@@ -45,6 +45,8 @@ import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.FlightTakeoff
 import androidx.compose.material.icons.rounded.GridOn
 import androidx.compose.material.icons.rounded.Insights
+import androidx.compose.material.icons.rounded.Movie
+import androidx.compose.material.icons.rounded.School
 import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material.icons.rounded.SportsEsports
 import androidx.compose.material.icons.rounded.Tune
@@ -79,12 +81,15 @@ import androidx.core.content.ContextCompat
 import app.skyhud.data.LinkState
 import app.skyhud.data.LinkStats
 import app.skyhud.data.Telemetry
+import app.skyhud.video.Cinematic
 import app.skyhud.video.Enhance
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private enum class Panel { NONE, DIAGNOSTICS, SETTINGS }
+private enum class Panel { NONE, DIAGNOSTICS, SETTINGS, LEARN }
 
 @Composable
 fun FlightScreen(vm: FlightViewModel) {
@@ -99,6 +104,11 @@ fun FlightScreen(vm: FlightViewModel) {
     val textureRef = remember { mutableStateOf<TextureView?>(null) }
     var panel by remember { mutableStateOf(Panel.NONE) }
     var flash by remember { mutableStateOf(false) }
+    var chrome by remember { mutableStateOf(true) }      // tap video to hide / show the HUD
+    var shot by remember { mutableStateOf<Shot?>(null) }
+    var drill by remember { mutableStateOf<Drill?>(null) }
+    var tour by remember { mutableStateOf(false) }
+    val cine = s.cinematic || shot != null
 
     fun snap() {
         val tv = textureRef.value
@@ -120,12 +130,19 @@ fun FlightScreen(vm: FlightViewModel) {
 
     Box(Modifier.fillMaxSize().background(Hud.Bg)) {
         // ---------- video ----------
-        val fx = Modifier.fillMaxSize().graphicsLayer {
-            if (s.enhance && Build.VERSION.SDK_INT >= 31) renderEffect = Enhance.liveEffect().asComposeRenderEffect()
-        }
+        val fx = Modifier.fillMaxSize()
+            .graphicsLayer {
+                if (Build.VERSION.SDK_INT >= 31) renderEffect = when {
+                    cine -> Cinematic.liveEffect().asComposeRenderEffect()
+                    s.enhance -> Enhance.liveEffect().asComposeRenderEffect()
+                    else -> null
+                }
+            }
+            .pointerInput(Unit) { detectTapGestures { chrome = !chrome } }
         if (source == Source.DRONE) DroneVideo(vm, fx) { textureRef.value = it } else DemoCamera(vm, fx)
 
-        HudOverlay(d.altitudeM, s.grid, s.altLimitM)
+        if (chrome && !cine) HudOverlay(d.altitudeM, s.grid, s.altLimitM)
+        if (cine) Letterbox(showGrid = s.grid || shot != null)
 
         // shutter flash
         AnimatedVisibility(flash, enter = fadeIn(tween(40)), exit = fadeOut(tween(220))) {
@@ -133,7 +150,7 @@ fun FlightScreen(vm: FlightViewModel) {
         }
 
         // ---------- top status ----------
-        Row(
+        if (chrome) Row(
             Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -155,7 +172,7 @@ fun FlightScreen(vm: FlightViewModel) {
         }
 
         // ---------- instruments ----------
-        Column(
+        if (chrome && shot == null) Column(
             Modifier.align(Alignment.CenterStart).padding(start = 20.dp, top = 30.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -163,13 +180,13 @@ fun FlightScreen(vm: FlightViewModel) {
             Card(Modifier.width(176.dp), radius = 14.dp) {
                 Row(Modifier.padding(horizontal = 14.dp, vertical = 9.dp)) {
                     Box(Modifier.weight(1f)) { Stat("Flight", mmss(d.flightSeconds)) }
-                    Box(Modifier.weight(1f)) { Stat("Max", "%.1f".format(d.maxAltM), "m") }
+                    Box(Modifier.weight(1f)) { Stat("Max", "%.1f".format(d.maxAltM * if (s.feet) 3.28084f else 1f), if (s.feet) "ft" else "m") }
                 }
             }
         }
 
         // ---------- bottom controls ----------
-        Row(
+        if (chrome && shot == null) Row(
             Modifier.align(Alignment.BottomStart).padding(start = 20.dp, bottom = 18.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
@@ -177,8 +194,9 @@ fun FlightScreen(vm: FlightViewModel) {
                 "Source", tint = if (source == Source.DEMO) Hud.Accent else Hud.Primary) { vm.switchSource() }
             GlassButton(Icons.Rounded.AutoAwesome, "Enhance", active = s.enhance) { vm.edit { it.copy(enhance = !it.enhance) } }
             GlassButton(Icons.Rounded.GridOn, "Grid", active = s.grid) { vm.edit { it.copy(grid = !it.grid) } }
+            GlassButton(Icons.Rounded.Movie, "Cinematic", active = s.cinematic) { vm.edit { it.copy(cinematic = !it.cinematic) } }
         }
-        Row(
+        if (chrome && shot == null) Row(
             Modifier.align(Alignment.BottomCenter).padding(bottom = 14.dp),
             horizontalArrangement = Arrangement.spacedBy(22.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -187,10 +205,13 @@ fun FlightScreen(vm: FlightViewModel) {
             RecordButton(d.recording) { vm.toggleRecord() }
             Box(Modifier.size(46.dp)) // keeps the record button centred
         }
-        Row(
+        if (chrome && shot == null) Row(
             Modifier.align(Alignment.BottomEnd).padding(end = 20.dp, bottom = 18.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
+            GlassButton(Icons.Rounded.School, "Learn", active = panel == Panel.LEARN) {
+                panel = if (panel == Panel.LEARN) Panel.NONE else Panel.LEARN
+            }
             GlassButton(Icons.Rounded.Insights, "Diagnostics", active = panel == Panel.DIAGNOSTICS) {
                 panel = if (panel == Panel.DIAGNOSTICS) Panel.NONE else Panel.DIAGNOSTICS
             }
@@ -200,7 +221,7 @@ fun FlightScreen(vm: FlightViewModel) {
         }
 
         // ---------- empty state ----------
-        if (source == Source.DRONE && stats.state != LinkState.CONNECTED && panel == Panel.NONE) {
+        if (chrome && shot == null && source == Source.DRONE && stats.state != LinkState.CONNECTED && panel == Panel.NONE) {
             Card(Modifier.align(Alignment.Center), radius = 20.dp) {
                 Column(Modifier.padding(horizontal = 24.dp, vertical = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     Icon(Icons.Rounded.Wifi, null, tint = Hud.Secondary, modifier = Modifier.size(26.dp))
@@ -223,14 +244,57 @@ fun FlightScreen(vm: FlightViewModel) {
         ) {
             when (panel) {
                 Panel.DIAGNOSTICS -> DiagnosticsPanel(stats, tel, d, s, source, onClose = { panel = Panel.NONE })
-                Panel.SETTINGS -> SettingsPanel(vm, s, onClose = { panel = Panel.NONE })
+                Panel.SETTINGS -> SettingsPanel(vm, s, onTour = { panel = Panel.NONE; tour = true }, onClose = { panel = Panel.NONE })
+                Panel.LEARN -> LearnPanel(
+                    onShot = { panel = Panel.NONE; drill = null; shot = it; chrome = true },
+                    onDrill = { panel = Panel.NONE; shot = null; drill = it },
+                    onTour = { panel = Panel.NONE; tour = true },
+                    onClose = { panel = Panel.NONE },
+                )
                 Panel.NONE -> {}
             }
+        }
+
+        // ---------- guided shot ----------
+        shot?.let { sh ->
+            ShotTake(
+                sh, d.climbMps,
+                onRecord = { on -> if (on != vm.recorder.isRecording) vm.toggleRecord() },
+                onExit = { shot = null },
+                modifier = Modifier.align(Alignment.Center),
+            )
+        }
+        drill?.let { dr ->
+            DrillCard(dr, d.altitudeM, d.climbMps, onExit = { drill = null },
+                modifier = Modifier.align(Alignment.TopCenter).padding(top = 64.dp))
         }
 
         // ---------- toast ----------
         AnimatedVisibility(d.toast != null, Modifier.align(Alignment.BottomCenter).padding(bottom = 92.dp), enter = fadeIn(), exit = fadeOut()) {
             Capsule { Text(d.toast ?: "", style = Hud.body) }
+        }
+
+        if (tour) Onboarding { tour = false }
+    }
+}
+
+/** 2.39:1 bars over the video, with an optional thirds grid inside the picture area. */
+@Composable
+private fun Letterbox(showGrid: Boolean) {
+    Canvas(Modifier.fillMaxSize()) {
+        val picH = minOf(size.height, size.width / Cinematic.ASPECT)
+        val bar = (size.height - picH) / 2f
+        if (bar > 0f) {
+            drawRect(Color.Black, size = Size(size.width, bar))
+            drawRect(Color.Black, topLeft = Offset(0f, size.height - bar), size = Size(size.width, bar))
+        }
+        if (showGrid) {
+            val c = Color(0x40FFFFFF); val w = 0.75.dp.toPx()
+            for (i in 1..2) {
+                val x = size.width * i / 3f; val y = bar + picH * i / 3f
+                drawLine(c, Offset(x, bar), Offset(x, bar + picH), w)
+                drawLine(c, Offset(0f, y), Offset(size.width, y), w)
+            }
         }
     }
 }
@@ -250,11 +314,27 @@ private fun Clock() {
     }
     val pattern = if (android.text.format.DateFormat.is24HourFormat(ctx)) "HH:mm" else "h:mm"
     val time = java.text.SimpleDateFormat(pattern, java.util.Locale.getDefault()).format(java.util.Date(now))
-    Text(time, style = Hud.title.copy(fontSize = 19.sp, shadow = androidx.compose.ui.graphics.Shadow(Color(0x99000000), blurRadius = 8f)))
+    val phone = remember(now / 30_000) {
+        val i = ctx.registerReceiver(null, android.content.IntentFilter(android.content.Intent.ACTION_BATTERY_CHANGED))
+        val lvl = i?.getIntExtra(android.os.BatteryManager.EXTRA_LEVEL, -1) ?: -1
+        val sc = i?.getIntExtra(android.os.BatteryManager.EXTRA_SCALE, 100) ?: 100
+        if (lvl >= 0) lvl * 100 / sc else null
+    }
+    val shadow = androidx.compose.ui.graphics.Shadow(Color(0x99000000), blurRadius = 8f)
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(time, style = Hud.title.copy(fontSize = 19.sp, shadow = shadow))
+        phone?.let {
+            Spacer(Modifier.width(8.dp))
+            Icon(Icons.Rounded.PhoneAndroid, null, tint = Hud.Secondary, modifier = Modifier.size(13.dp))
+            Text("$it%", style = Hud.footnote.copy(color = if (it <= 15) Hud.Red else Hud.Secondary, shadow = shadow))
+        }
+    }
 }
 
 @Composable
 private fun AltitudeCard(d: Derived, s: Settings) {
+    val k = if (s.feet) 3.28084f else 1f
+    val u = if (s.feet) "ft" else "m"
     val a = d.altitudeM
     val col = when { a == null -> Hud.Tertiary; a > s.altLimitM -> Hud.Red; a > s.altLimitM * 0.85f -> Hud.Orange; else -> Hud.Primary }
     Card(Modifier.width(176.dp)) {
@@ -264,9 +344,9 @@ private fun AltitudeCard(d: Derived, s: Settings) {
                 Text("LIMIT ${s.altLimitM.toInt()} m", style = Hud.caption.copy(color = Hud.Tertiary))
             }
             Row(verticalAlignment = Alignment.Bottom) {
-                Text(a?.let { "%.1f".format(it) } ?: "––", style = Hud.display.copy(color = col))
+                Text(a?.let { "%.1f".format(it * k) } ?: "––", style = Hud.display.copy(color = col))
                 Spacer(Modifier.width(3.dp))
-                Text("m", style = Hud.title.copy(color = Hud.Secondary), modifier = Modifier.padding(bottom = 7.dp))
+                Text(u, style = Hud.title.copy(color = Hud.Secondary), modifier = Modifier.padding(bottom = 7.dp))
                 Spacer(Modifier.weight(1f))
                 ClimbIndicator(d.climbMps, Modifier.padding(bottom = 9.dp))
             }
