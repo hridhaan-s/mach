@@ -108,6 +108,7 @@ fun FlightScreen(vm: FlightViewModel) {
     var shot by remember { mutableStateOf<Shot?>(null) }
     var drill by remember { mutableStateOf<Drill?>(null) }
     var tour by remember { mutableStateOf(false) }
+    var gallery by remember { mutableStateOf(false) }
     val cine = s.cinematic || shot != null
 
     fun snap() {
@@ -203,7 +204,7 @@ fun FlightScreen(vm: FlightViewModel) {
         ) {
             GlassButton(Icons.Rounded.CameraAlt, "Photo", size = 46.dp) { snap() }
             RecordButton(d.recording) { vm.toggleRecord() }
-            Box(Modifier.size(46.dp)) // keeps the record button centred
+            LastShotThumb(key = d.photos to d.recording) { gallery = true }
         }
         if (chrome && shot == null) Row(
             Modifier.align(Alignment.BottomEnd).padding(end = 20.dp, bottom = 18.dp),
@@ -275,6 +276,7 @@ fun FlightScreen(vm: FlightViewModel) {
         }
 
         if (tour) Onboarding { tour = false }
+        if (gallery) GalleryScreen { gallery = false }
     }
 }
 

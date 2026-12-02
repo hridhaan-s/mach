@@ -10,10 +10,10 @@ android {
 
     defaultConfig {
         applicationId = "app.skyhud"
-        minSdk = 26
+        minSdk = 29
         targetSdk = 35
-        versionCode = 4
-        versionName = "0.4.0"
+        versionCode = 5
+        versionName = "0.5.0"
     }
 
     buildTypes {
@@ -47,6 +47,8 @@ dependencies {
     implementation("androidx.media3:media3-transformer:$media3")
     implementation("androidx.media3:media3-effect:$media3")
     implementation("androidx.media3:media3-common:$media3")
+    implementation("androidx.media3:media3-exoplayer:$media3")
+    implementation("androidx.media3:media3-ui:$media3")
 
     val camerax = "1.4.2"
     implementation("androidx.camera:camera-camera2:$camerax")

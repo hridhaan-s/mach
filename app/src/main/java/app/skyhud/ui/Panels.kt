@@ -147,7 +147,7 @@ fun SettingsPanel(vm: FlightViewModel, s: Settings, onTour: () -> Unit, onClose:
                 Text("Replay", style = Hud.body.copy(color = Hud.Blue), modifier = Modifier.padding(4.dp).clickableNoRipple(onTour))
             }
             RowDivider()
-            ListRow("Mach") { Text("v0.4 · TEAM HR", style = Hud.footnote) }
+            ListRow("Mach") { Text("v0.5 · TEAM HR", style = Hud.footnote) }
         }
     }
 }
