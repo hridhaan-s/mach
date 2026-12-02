@@ -133,7 +133,7 @@ fun SettingsPanel(vm: FlightViewModel, s: Settings, onClose: () -> Unit, modifie
         }
         SectionHeader("About")
         Group {
-            ListRow("Mach") { Text("v0.2 · TEAM HR", style = Hud.footnote) }
+            ListRow("Mach") { Text("v0.3 · TEAM HR", style = Hud.footnote) }
         }
     }
 }

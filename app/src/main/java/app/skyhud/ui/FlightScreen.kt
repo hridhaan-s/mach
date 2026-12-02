@@ -73,6 +73,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import app.skyhud.data.LinkState
@@ -138,7 +139,8 @@ fun FlightScreen(vm: FlightViewModel) {
         ) {
             LinkCapsule(stats, source)
             Spacer(Modifier.weight(1f))
-            if (d.recording) RecCapsule(d.recSeconds)
+            Clock()
+            if (d.recording) { Spacer(Modifier.width(8.dp)); RecCapsule(d.recSeconds) }
             Spacer(Modifier.weight(1f))
             PowerCapsule(tel, d)
         }
@@ -234,6 +236,22 @@ fun FlightScreen(vm: FlightViewModel) {
 }
 
 // ------------------------------------------------------------------ instrument pieces
+
+/** Phone's local time, following the 12/24-hour system setting. Updates on the minute. */
+@Composable
+private fun Clock() {
+    val ctx = LocalContext.current
+    var now by remember { mutableStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            now = System.currentTimeMillis()
+            kotlinx.coroutines.delay(1000 - now % 1000)
+        }
+    }
+    val pattern = if (android.text.format.DateFormat.is24HourFormat(ctx)) "HH:mm" else "h:mm"
+    val time = java.text.SimpleDateFormat(pattern, java.util.Locale.getDefault()).format(java.util.Date(now))
+    Text(time, style = Hud.title.copy(fontSize = 19.sp, shadow = androidx.compose.ui.graphics.Shadow(Color(0x99000000), blurRadius = 8f)))
+}
 
 @Composable
 private fun AltitudeCard(d: Derived, s: Settings) {

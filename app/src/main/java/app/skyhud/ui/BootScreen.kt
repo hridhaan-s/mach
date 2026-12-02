@@ -72,7 +72,7 @@ fun BootScreen(onDone: () -> Unit) {
             Spacer(Modifier.height(10.dp))
             Text(status, style = Hud.footnote.copy(color = Hud.Tertiary))
         }
-        Text("v0.2", style = Hud.footnote.copy(color = Hud.Tertiary),
+        Text("v0.3", style = Hud.footnote.copy(color = Hud.Tertiary),
             modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 20.dp))
     }
 }

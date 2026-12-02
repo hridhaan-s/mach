@@ -67,6 +67,7 @@ class FlightViewModel(app: Application) : AndroidViewModel(app) {
     val derived: StateFlow<Derived> = _derived
 
     val recorder = Recorder(app)
+    private val blackBox = app.skyhud.data.FlightRecorder(app)
 
     private var tts: TextToSpeech? = null
     private val vibrator = app.getSystemService(Vibrator::class.java)
@@ -154,6 +155,7 @@ class FlightViewModel(app: Application) : AndroidViewModel(app) {
 
         if (now - lastSample >= 200) { // 5 Hz history, 60 s window
             lastSample = now
+            if (source.value == Source.DRONE) blackBox.log(t, link.stats.value, smoothAlt)
             smoothAlt?.let { altHist.addLast(it); if (altHist.size > 300) altHist.removeFirst() }
             kbpsHist.addLast(link.stats.value.kbps.toFloat()); if (kbpsHist.size > 300) kbpsHist.removeFirst()
         }
@@ -257,6 +259,7 @@ class FlightViewModel(app: Application) : AndroidViewModel(app) {
 
     override fun onCleared() {
         recorder.stop(); drone.stop(); demo.stop()
+        blackBox.close()
         tts?.shutdown()
     }
 }
