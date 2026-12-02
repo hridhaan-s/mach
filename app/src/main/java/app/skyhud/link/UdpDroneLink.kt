@@ -155,6 +155,10 @@ class UdpDroneLink(private val context: Context) : DroneLink {
         var lastNum = -1L
         var good = 0; var expected = 0
         var fpsCount = 0; var fpsT = System.currentTimeMillis()
+        // diagnostics
+        var winBytes = 0L; var totalFrames = 0L; var dropped = 0L; var packets = 0L
+        var lastArrival = 0L; var gapSum = 0.0; var gapSq = 0.0; var gapN = 0
+        var sinceKey = 0; var gop = 0; var keyReqs = 0
         try {
             vidSock = udp(VIDEO_PORT).apply { soTimeout = 500; receiveBufferSize = 1 shl 20 }
             val pkt = DatagramPacket(buf, buf.size)
@@ -162,6 +166,7 @@ class UdpDroneLink(private val context: Context) : DroneLink {
                 try { vidSock!!.receive(pkt) } catch (_: SocketTimeoutException) { continue }
                 val n = pkt.length
                 if (n < 32 || u32(buf, 0) != 0x5AA56CC6L) continue
+                packets++
                 val frameLen = u32(buf, 4).toInt()
                 val num = u32(buf, 8)
                 val key = buf[17].toInt() == 1
@@ -184,12 +189,25 @@ class UdpDroneLink(private val context: Context) : DroneLink {
 
                 if (expectPack == packTotal && frame.size() == curLen) {
                     // complete frame
-                    if (lastNum >= 0) expected += (num - lastNum).toInt().coerceIn(1, 30) else expected++
+                    if (lastNum >= 0) {
+                        val step = (num - lastNum).toInt().coerceIn(1, 30)
+                        expected += step; dropped += step - 1
+                    } else expected++
                     lastNum = num
                     good++
+                    totalFrames++
+                    winBytes += curLen
+                    val arr = System.nanoTime()
+                    if (lastArrival != 0L) {
+                        val gapMs = (arr - lastArrival) / 1e6
+                        gapSum += gapMs; gapSq += gapMs * gapMs; gapN++
+                    }
+                    lastArrival = arr
+                    if (curKey) { if (sinceKey > 0) gop = sinceKey; sinceKey = 0 }
+                    sinceKey++
                     if (needKey && !curKey) {
                         val t = System.currentTimeMillis()
-                        if (t - lastIFrameAsk > 500) { send(cmdSock, IFRAME, CMD_PORT); lastIFrameAsk = t }
+                        if (t - lastIFrameAsk > 500) { send(cmdSock, IFRAME, CMD_PORT); lastIFrameAsk = t; keyReqs++ }
                     } else {
                         needKey = false
                         val bytes = frame.toByteArray()
@@ -205,8 +223,25 @@ class UdpDroneLink(private val context: Context) : DroneLink {
                 val now = System.currentTimeMillis()
                 if (now - fpsT >= 1000) {
                     val q = if (expected > 0) good.toFloat() / expected else 0f
-                    _stats.value = _stats.value.copy(fps = fpsCount * 1000f / (now - fpsT), quality = q.coerceIn(0f, 1f))
+                    val secs = (now - fpsT) / 1000f
+                    val mean = if (gapN > 0) gapSum / gapN else 0.0
+                    val jitter = if (gapN > 1) kotlin.math.sqrt((gapSq / gapN - mean * mean).coerceAtLeast(0.0)) else 0.0
+                    _stats.value = _stats.value.copy(
+                        fps = fpsCount / secs,
+                        quality = q.coerceIn(0f, 1f),
+                        loss = (1f - q).coerceIn(0f, 1f),
+                        kbps = (winBytes * 8 / 1000f / secs).toInt(),
+                        avgFrameKb = if (good > 0) winBytes / 1024f / good else 0f,
+                        jitterMs = jitter.toFloat(),
+                        gop = gop,
+                        framesTotal = totalFrames,
+                        framesDropped = dropped,
+                        packets = packets,
+                        keyRequests = keyReqs,
+                        codec = "H.264",
+                    )
                     fpsCount = 0; fpsT = now; good = 0; expected = 0
+                    winBytes = 0L; gapSum = 0.0; gapSq = 0.0; gapN = 0
                 }
             }
         } catch (e: Exception) {

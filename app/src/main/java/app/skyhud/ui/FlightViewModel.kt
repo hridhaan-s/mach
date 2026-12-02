@@ -1,9 +1,13 @@
 package app.skyhud.ui
 
 import android.app.Application
+import android.content.Context
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.speech.tts.TextToSpeech
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import app.skyhud.data.LinkStats
+import app.skyhud.data.LinkState
 import app.skyhud.data.Telemetry
 import app.skyhud.link.DemoLink
 import app.skyhud.link.DroneLink
@@ -14,18 +18,39 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
+import java.util.Locale
 
 enum class Source { DRONE, DEMO }
 
-/** Everything the screen shows that isn't raw telemetry: derived numbers and toggles. */
+/** Raw altitude unit options. The drone's unit is unconfirmed, so the pilot picks it once. */
+enum class AltUnit(val label: String, val scale: Float) { CM("cm", 0.01f), DM("dm", 0.1f), M("m", 1f) }
+
+data class Settings(
+    val altLimitM: Float = 15f,
+    val altUnit: AltUnit = AltUnit.DM,
+    val voice: Boolean = true,
+    val grid: Boolean = false,
+    val enhance: Boolean = true,
+    val diagnostics: Boolean = false,
+)
+
+enum class Severity { INFO, CAUTION, WARNING }
+data class Alert(val text: String, val severity: Severity)
+
+/** Everything the screen shows that isn't raw telemetry: derived numbers, history and state. */
 data class Derived(
+    val altitudeM: Float? = null,
     val climbMps: Float = 0f,
     val maxAltM: Float = 0f,
     val flightSeconds: Int = 0,
     val minutesLeft: Int? = null,
     val recSeconds: Int = 0,
     val recording: Boolean = false,
+    val altHistory: List<Float> = emptyList(),
+    val kbpsHistory: List<Float> = emptyList(),
+    val alert: Alert? = null,
     val toast: String? = null,
+    val photos: Int = 0,
 )
 
 class FlightViewModel(app: Application) : AndroidViewModel(app) {
@@ -35,60 +60,153 @@ class FlightViewModel(app: Application) : AndroidViewModel(app) {
     val source = MutableStateFlow(Source.DRONE)
     val link: DroneLink get() = if (source.value == Source.DRONE) drone else demo
 
-    val showGrid = MutableStateFlow(false)
-    val enhance = MutableStateFlow(true)
-    val altLimitM = MutableStateFlow(15f)
+    private val prefs = app.getSharedPreferences("mach", Context.MODE_PRIVATE)
+    val settings = MutableStateFlow(loadSettings())
 
     private val _derived = MutableStateFlow(Derived())
     val derived: StateFlow<Derived> = _derived
 
     val recorder = Recorder(app)
-    private var tick: Job? = null
 
-    // smoothing / history for derived values
+    private var tts: TextToSpeech? = null
+    private val vibrator = app.getSystemService(Vibrator::class.java)
+
+    // smoothing / history
+    private var zeroOffsetM = 0f
     private var smoothAlt: Float? = null
     private var lastAltT = 0L
     private var climb = 0f
     private val battHistory = ArrayDeque<Pair<Long, Int>>()
+    private val altHist = ArrayDeque<Float>()
+    private val kbpsHist = ArrayDeque<Float>()
     private var armedSince = 0L
+    private var lastSample = 0L
+    // alert latches so each warning is spoken once
+    private var spokenBatt = 101
+    private var overLimit = false
+    private var wasConnected = false
+    private var lostSpoken = false
 
     init {
         drone.frameSink = { f, key, pts -> recorder.write(f, key, pts) }
-        tick = viewModelScope.launch {
-            while (true) {
-                update(link.telemetry.value)
-                delay(100)
-            }
+        tts = TextToSpeech(app) { ok -> if (ok == TextToSpeech.SUCCESS) tts?.language = Locale.UK }
+        viewModelScope.launch {
+            while (true) { update(link.telemetry.value); delay(100) }
         }
+    }
+
+    // ------------------------------------------------------------------ settings
+
+    private fun loadSettings() = Settings(
+        altLimitM = prefs.getFloat("limit", 15f),
+        altUnit = AltUnit.entries.getOrElse(prefs.getInt("unit", 1)) { AltUnit.DM },
+        voice = prefs.getBoolean("voice", true),
+        grid = prefs.getBoolean("grid", false),
+        enhance = prefs.getBoolean("enhance", true),
+        diagnostics = prefs.getBoolean("diag", false),
+    )
+
+    fun edit(f: (Settings) -> Settings) {
+        val s = f(settings.value)
+        settings.value = s
+        prefs.edit()
+            .putFloat("limit", s.altLimitM).putInt("unit", s.altUnit.ordinal)
+            .putBoolean("voice", s.voice).putBoolean("grid", s.grid)
+            .putBoolean("enhance", s.enhance).putBoolean("diag", s.diagnostics)
+            .apply()
+    }
+
+    /** Treat the current reading as 0 m (e.g. when the drone sits on a table). */
+    fun zeroAltitude() {
+        val raw = link.telemetry.value.rawFields["Altitude"] ?: return flash("No altitude data yet")
+        zeroOffsetM = raw * settings.value.altUnit.scale
+        smoothAlt = null
+        flash("Altitude zeroed")
+    }
+
+    // ------------------------------------------------------------------ per-tick
+
+    private fun altitudeOf(t: Telemetry): Float? {
+        val raw = t.rawFields["Altitude"]
+        return if (raw != null) raw * settings.value.altUnit.scale - zeroOffsetM else t.altitudeM
     }
 
     private fun update(t: Telemetry) {
         val now = System.currentTimeMillis()
         val d = _derived.value
-        t.altitudeM?.let { a ->
+        val s = settings.value
+        val alt = altitudeOf(t)
+        alt?.let { a ->
             val prev = smoothAlt
-            val s = if (prev == null) a else prev + (a - prev) * 0.25f
+            val sm = if (prev == null) a else prev + (a - prev) * 0.25f
             if (prev != null && lastAltT != 0L) {
                 val dt = (now - lastAltT) / 1000f
-                if (dt > 0) climb += (((s - prev) / dt) - climb) * 0.2f
+                if (dt > 0) climb += (((sm - prev) / dt) - climb) * 0.2f
             }
-            smoothAlt = s; lastAltT = now
+            smoothAlt = sm; lastAltT = now
         }
         t.batteryPct?.let { b ->
             if (battHistory.isEmpty() || battHistory.last().second != b) battHistory.addLast(now to b)
             while (battHistory.size > 2 && now - battHistory.first().first > 180_000) battHistory.removeFirst()
         }
         if (t.armed && armedSince == 0L) armedSince = now
-        if (!t.armed && armedSince != 0L && (t.altitudeM ?: 0f) < 0.3f) armedSince = 0L
+        if (!t.armed && armedSince != 0L && (alt ?: 0f) < 0.3f) armedSince = 0L
+
+        if (now - lastSample >= 200) { // 5 Hz history, 60 s window
+            lastSample = now
+            smoothAlt?.let { altHist.addLast(it); if (altHist.size > 300) altHist.removeFirst() }
+            kbpsHist.addLast(link.stats.value.kbps.toFloat()); if (kbpsHist.size > 300) kbpsHist.removeFirst()
+        }
 
         _derived.value = d.copy(
+            altitudeM = smoothAlt,
             climbMps = climb,
             maxAltM = maxOf(d.maxAltM, smoothAlt ?: 0f),
             flightSeconds = if (armedSince == 0L) d.flightSeconds else ((now - armedSince) / 1000).toInt(),
             minutesLeft = minutesLeft(t.batteryPct),
             recording = recorder.isRecording,
             recSeconds = if (recorder.isRecording) d.recSeconds else 0,
+            altHistory = altHist.toList(),
+            kbpsHistory = kbpsHist.toList(),
+            alert = alerts(t, smoothAlt, s),
         )
+    }
+
+    /** Works out the current banner and speaks each new warning once. */
+    private fun alerts(t: Telemetry, alt: Float?, s: Settings): Alert? {
+        val st = link.stats.value.state
+        val b = t.batteryPct
+        var out: Alert? = null
+
+        if (st == LinkState.CONNECTED) { wasConnected = true; lostSpoken = false }
+        if (wasConnected && st == LinkState.LOST) {
+            out = Alert("Signal lost · move closer", Severity.WARNING)
+            if (!lostSpoken) { lostSpoken = true; say("Signal lost"); buzz() }
+        }
+
+        if (b != null) {
+            for (level in intArrayOf(30, 20, 10)) {
+                if (b <= level && spokenBatt > level) { spokenBatt = level; say("Battery $level percent"); buzz() }
+            }
+            if (b > spokenBatt + 5) spokenBatt = 101 // battery swapped
+            if (out == null && b <= 20) out = Alert("Low battery · $b%  Land soon", if (b <= 10) Severity.WARNING else Severity.CAUTION)
+        }
+        if (alt != null) {
+            val over = alt > s.altLimitM
+            if (over && !overLimit) { say("Above altitude limit"); buzz() }
+            overLimit = over
+            if (out == null && over) out = Alert("Above ${s.altLimitM.toInt()} m limit", Severity.CAUTION)
+        }
+        if (out == null && t.returningHome) out = Alert("Returning home", Severity.INFO)
+        return out
+    }
+
+    private fun say(text: String) {
+        if (settings.value.voice) tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, text)
+    }
+
+    private fun buzz() {
+        try { vibrator?.vibrate(VibrationEffect.createWaveform(longArrayOf(0, 60, 80, 60), -1)) } catch (_: Exception) {}
     }
 
     /** Linear fit of the battery drop over the last few minutes; null until there is enough data. */
@@ -102,13 +220,15 @@ class FlightViewModel(app: Application) : AndroidViewModel(app) {
         return ((batt - 15) / perMin).toInt().coerceAtLeast(0) // keep 15% reserve
     }
 
+    // ------------------------------------------------------------------ actions
+
     private var recJob: Job? = null
     fun toggleRecord() {
         if (recorder.isRecording) {
             recorder.stop(); recJob?.cancel()
             flash("Saved to Movies/Mach")
         } else if (source.value == Source.DEMO) {
-            flash("Recording works with the drone (demo has no stream)")
+            flash("Recording needs the drone feed")
         } else if (recorder.start()) {
             recJob = viewModelScope.launch {
                 var s = 0
@@ -117,17 +237,26 @@ class FlightViewModel(app: Application) : AndroidViewModel(app) {
         } else flash("Couldn't start recording")
     }
 
-    fun flash(msg: String) {
-        _derived.value = _derived.value.copy(toast = msg)
-        viewModelScope.launch { delay(2200); if (_derived.value.toast == msg) _derived.value = _derived.value.copy(toast = null) }
+    fun photoSaved(ok: Boolean) {
+        if (ok) _derived.value = _derived.value.copy(photos = _derived.value.photos + 1)
+        flash(if (ok) "Photo saved" else "Couldn't save photo")
     }
 
-    fun resetFlight() {
+    fun flash(msg: String) {
+        _derived.value = _derived.value.copy(toast = msg)
+        viewModelScope.launch { delay(1800); if (_derived.value.toast == msg) _derived.value = _derived.value.copy(toast = null) }
+    }
+
+    fun switchSource() {
+        link.stop()
+        source.value = if (source.value == Source.DRONE) Source.DEMO else Source.DRONE
         smoothAlt = null; climb = 0f; battHistory.clear(); armedSince = 0L
+        altHist.clear(); kbpsHist.clear(); spokenBatt = 101; wasConnected = false
         _derived.value = Derived()
     }
 
     override fun onCleared() {
         recorder.stop(); drone.stop(); demo.stop()
+        tts?.shutdown()
     }
 }

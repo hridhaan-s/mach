@@ -25,4 +25,18 @@ data class LinkStats(
     val width: Int = 0,
     val height: Int = 0,
     val note: String = "",
+    /** Video bitrate in kilobits per second. */
+    val kbps: Int = 0,
+    /** Share of frames lost or incomplete, 0..1. */
+    val loss: Float = 0f,
+    /** Standard deviation of the gap between frames, in ms. */
+    val jitterMs: Float = 0f,
+    /** Frames between keyframes (GOP length). */
+    val gop: Int = 0,
+    val avgFrameKb: Float = 0f,
+    val framesTotal: Long = 0,
+    val framesDropped: Long = 0,
+    val packets: Long = 0,
+    val keyRequests: Int = 0,
+    val codec: String = "",
 )

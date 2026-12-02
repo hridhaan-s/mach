@@ -10,21 +10,29 @@ import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -32,10 +40,15 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.AutoAwesome
-import androidx.compose.material.icons.outlined.CameraAlt
-import androidx.compose.material.icons.outlined.Grid4x4
-import androidx.compose.material.icons.outlined.Videocam
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.CameraAlt
+import androidx.compose.material.icons.rounded.FlightTakeoff
+import androidx.compose.material.icons.rounded.GridOn
+import androidx.compose.material.icons.rounded.Insights
+import androidx.compose.material.icons.rounded.PhoneAndroid
+import androidx.compose.material.icons.rounded.SportsEsports
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -50,22 +63,27 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asComposeRenderEffect
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import app.skyhud.data.LinkState
+import app.skyhud.data.LinkStats
+import app.skyhud.data.Telemetry
 import app.skyhud.video.Enhance
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+
+private enum class Panel { NONE, DIAGNOSTICS, SETTINGS }
 
 @Composable
 fun FlightScreen(vm: FlightViewModel) {
@@ -74,22 +92,24 @@ fun FlightScreen(vm: FlightViewModel) {
     val tel by link.telemetry.collectAsState()
     val stats by link.stats.collectAsState()
     val d by vm.derived.collectAsState()
-    val grid by vm.showGrid.collectAsState()
-    val enhance by vm.enhance.collectAsState()
-    val limit by vm.altLimitM.collectAsState()
+    val s by vm.settings.collectAsState()
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val textureRef = remember { mutableStateOf<TextureView?>(null) }
+    var panel by remember { mutableStateOf(Panel.NONE) }
+    var flash by remember { mutableStateOf(false) }
 
     fun snap() {
         val tv = textureRef.value
-        if (source == Source.DEMO || tv == null || !tv.isAvailable) { vm.flash("Photos work with the drone feed"); return }
+        if (source == Source.DEMO || tv == null || !tv.isAvailable) { vm.flash("Photos need the drone feed"); return }
         val bmp = tv.getBitmap(stats.width.takeIf { it > 0 } ?: 1280, stats.height.takeIf { it > 0 } ?: 720) ?: return
+        flash = true
         scope.launch {
-            val ok = withContext(Dispatchers.Default) { Enhance.savePhoto(ctx, bmp, enhance) }
-            vm.flash(if (ok) "Photo saved to Pictures/Mach" else "Couldn't save photo")
+            val ok = withContext(Dispatchers.Default) { Enhance.savePhoto(ctx, bmp, s.enhance) }
+            vm.photoSaved(ok)
         }
     }
+    LaunchedEffect(flash) { if (flash) { kotlinx.coroutines.delay(120); flash = false } }
 
     // The remote's buttons: every change in the event counters is one press.
     var lastPhoto by remember { mutableStateOf(tel.photoEvent) }
@@ -100,103 +120,242 @@ fun FlightScreen(vm: FlightViewModel) {
     Box(Modifier.fillMaxSize().background(Hud.Bg)) {
         // ---------- video ----------
         val fx = Modifier.fillMaxSize().graphicsLayer {
-            if (enhance && Build.VERSION.SDK_INT >= 31) renderEffect = Enhance.liveEffect().asComposeRenderEffect()
+            if (s.enhance && Build.VERSION.SDK_INT >= 31) renderEffect = Enhance.liveEffect().asComposeRenderEffect()
         }
-        if (source == Source.DRONE) {
-            DroneVideo(vm, fx) { textureRef.value = it }
-        } else {
-            DemoCamera(fx)
+        if (source == Source.DRONE) DroneVideo(vm, fx) { textureRef.value = it } else DemoCamera(vm, fx)
+
+        HudOverlay(d.altitudeM, s.grid, s.altLimitM)
+
+        // shutter flash
+        AnimatedVisibility(flash, enter = fadeIn(tween(40)), exit = fadeOut(tween(220))) {
+            Box(Modifier.fillMaxSize().background(Color(0x66FFFFFF)))
         }
 
-        // ---------- line art ----------
-        HudOverlay(tel.altitudeM, d.climbMps, grid, limit)
-
-        // ---------- top bar ----------
+        // ---------- top status ----------
         Row(
-            Modifier.align(Alignment.TopCenter).padding(top = 14.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            LinkChip(stats.state, source)
-            Chip(if (tel.armed) "ARMED" else "LOCKED", if (tel.armed) Hud.Amber else Hud.LineDim)
-            if (tel.returningHome) Chip("RTH", Hud.Red)
-            Chip("${stats.width}×${stats.height} · ${stats.fps.toInt()} FPS", Hud.LineDim)
-            Chip("SIG ${(stats.quality * 100).toInt()}%", qualityColor(stats.quality))
-            if (d.recording) RecChip(d.recSeconds)
+            LinkCapsule(stats, source)
+            Spacer(Modifier.weight(1f))
+            if (d.recording) RecCapsule(d.recSeconds)
+            Spacer(Modifier.weight(1f))
+            PowerCapsule(tel, d)
         }
 
-        // ---------- left column: power + flight ----------
-        Column(
-            Modifier.align(Alignment.CenterStart).padding(start = 30.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+        // ---------- alert banner ----------
+        AnimatedVisibility(
+            d.alert != null, Modifier.align(Alignment.TopCenter).padding(top = 58.dp),
+            enter = fadeIn() + slideInVertically { -it / 2 }, exit = fadeOut() + slideOutVertically { -it / 2 },
         ) {
-            Gauge("DRONE BAT", tel.batteryPct)
-            Gauge("REMOTE", tel.remoteBatteryPct)
-            Glass {
-                Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
-                    Text("FLIGHT", style = Hud.label)
-                    Text(mmss(d.flightSeconds), style = Hud.mid)
-                    Spacer(Modifier.height(4.dp))
-                    Text("MAX ALT", style = Hud.label)
-                    Text("%.1f m".format(d.maxAltM), style = Hud.mid)
-                    Spacer(Modifier.height(4.dp))
-                    Text("TIME LEFT", style = Hud.label)
-                    Text(d.minutesLeft?.let { "~$it min" } ?: "--", style = Hud.mid.copy(color = if ((d.minutesLeft ?: 99) < 2) Hud.Red else Hud.Text))
+            val a = d.alert
+            if (a != null) AlertBanner(a)
+        }
+
+        // ---------- instruments ----------
+        Column(
+            Modifier.align(Alignment.CenterStart).padding(start = 20.dp, top = 30.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            AltitudeCard(d, s)
+            Card(Modifier.width(176.dp), radius = 14.dp) {
+                Row(Modifier.padding(horizontal = 14.dp, vertical = 9.dp)) {
+                    Box(Modifier.weight(1f)) { Stat("Flight", mmss(d.flightSeconds)) }
+                    Box(Modifier.weight(1f)) { Stat("Max", "%.1f".format(d.maxAltM), "m") }
                 }
             }
         }
 
-        // ---------- big altitude readout ----------
-        Glass(Modifier.align(Alignment.CenterEnd).padding(end = 120.dp)) {
-            Column(Modifier.padding(horizontal = 14.dp, vertical = 8.dp), horizontalAlignment = Alignment.End) {
-                Text("ALT", style = Hud.label)
-                val a = tel.altitudeM
-                val col = when { a == null -> Hud.TextDim; a > limit -> Hud.Red; a > limit * 0.85f -> Hud.Amber; else -> Hud.Text }
-                Text(a?.let { "%.1f".format(it) } ?: "--.-", style = Hud.big.copy(color = col))
-                Text("m", style = Hud.small)
-            }
-        }
-
-        // ---------- bottom left: toggles ----------
+        // ---------- bottom controls ----------
         Row(
-            Modifier.align(Alignment.BottomStart).padding(start = 30.dp, bottom = 22.dp),
+            Modifier.align(Alignment.BottomStart).padding(start = 20.dp, bottom = 18.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Toggle(if (source == Source.DRONE) "DRONE" else "DEMO", true) {
-                link.stop()
-                vm.source.value = if (source == Source.DRONE) Source.DEMO else Source.DRONE
-                vm.resetFlight()
-            }
-            IconToggle(Icons.Outlined.AutoAwesome, "ENHANCE", enhance) { vm.enhance.value = !enhance }
-            IconToggle(Icons.Outlined.Grid4x4, "GRID", grid) { vm.showGrid.value = !grid }
-            Toggle("LIMIT ${limit.toInt()}m", false) {
-                vm.altLimitM.value = when (limit.toInt()) { 10 -> 15f; 15 -> 20f; 20 -> 30f; else -> 10f }
-            }
+            GlassButton(if (source == Source.DRONE) Icons.Rounded.FlightTakeoff else Icons.Rounded.PhoneAndroid,
+                "Source", tint = if (source == Source.DEMO) Hud.Accent else Hud.Primary) { vm.switchSource() }
+            GlassButton(Icons.Rounded.AutoAwesome, "Enhance", active = s.enhance) { vm.edit { it.copy(enhance = !it.enhance) } }
+            GlassButton(Icons.Rounded.GridOn, "Grid", active = s.grid) { vm.edit { it.copy(grid = !it.grid) } }
         }
-
-        // ---------- bottom right: capture ----------
         Row(
-            Modifier.align(Alignment.BottomEnd).padding(end = 30.dp, bottom = 18.dp),
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
+            Modifier.align(Alignment.BottomCenter).padding(bottom = 14.dp),
+            horizontalArrangement = Arrangement.spacedBy(22.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            RoundButton(Icons.Outlined.CameraAlt, Hud.Text, 52) { snap() }
-            RoundButton(Icons.Outlined.Videocam, if (d.recording) Hud.Red else Hud.Text, 64, active = d.recording) { vm.toggleRecord() }
+            GlassButton(Icons.Rounded.CameraAlt, "Photo", size = 46.dp) { snap() }
+            RecordButton(d.recording) { vm.toggleRecord() }
+            Box(Modifier.size(46.dp)) // keeps the record button centred
         }
-
-        // ---------- status note + toast ----------
-        if (stats.state != LinkState.CONNECTED && source == Source.DRONE) {
-            Glass(Modifier.align(Alignment.Center).padding(top = 170.dp)) {
-                Text(
-                    stats.note.ifEmpty { "Connect your phone to the drone's Wi-Fi (NOT_…)" },
-                    style = Hud.small.copy(color = Hud.Text), modifier = Modifier.padding(12.dp, 8.dp),
-                )
+        Row(
+            Modifier.align(Alignment.BottomEnd).padding(end = 20.dp, bottom = 18.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            GlassButton(Icons.Rounded.Insights, "Diagnostics", active = panel == Panel.DIAGNOSTICS) {
+                panel = if (panel == Panel.DIAGNOSTICS) Panel.NONE else Panel.DIAGNOSTICS
+            }
+            GlassButton(Icons.Rounded.Tune, "Settings", active = panel == Panel.SETTINGS) {
+                panel = if (panel == Panel.SETTINGS) Panel.NONE else Panel.SETTINGS
             }
         }
-        AnimatedVisibility(d.toast != null, Modifier.align(Alignment.TopCenter).padding(top = 60.dp), enter = fadeIn(), exit = fadeOut()) {
-            Glass { Text(d.toast ?: "", style = Hud.mid, modifier = Modifier.padding(14.dp, 8.dp)) }
+
+        // ---------- empty state ----------
+        if (source == Source.DRONE && stats.state != LinkState.CONNECTED && panel == Panel.NONE) {
+            Card(Modifier.align(Alignment.Center), radius = 20.dp) {
+                Column(Modifier.padding(horizontal = 24.dp, vertical = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Icon(Icons.Rounded.Wifi, null, tint = Hud.Secondary, modifier = Modifier.size(26.dp))
+                    Spacer(Modifier.height(6.dp))
+                    Text(if (stats.state == LinkState.LOST) "Signal lost" else "Waiting for drone", style = Hud.title)
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        if (stats.state == LinkState.LOST) "Move closer, or check the drone is on"
+                        else "Join the Wi-Fi network starting with NOT_",
+                        style = Hud.footnote,
+                    )
+                }
+            }
+        }
+
+        // ---------- panels ----------
+        AnimatedVisibility(
+            panel != Panel.NONE, Modifier.align(Alignment.CenterEnd).padding(top = 12.dp, bottom = 12.dp, end = 12.dp),
+            enter = fadeIn() + slideInHorizontally { it / 3 }, exit = fadeOut() + slideOutHorizontally { it / 3 },
+        ) {
+            when (panel) {
+                Panel.DIAGNOSTICS -> DiagnosticsPanel(stats, tel, d, s, source, onClose = { panel = Panel.NONE })
+                Panel.SETTINGS -> SettingsPanel(vm, s, onClose = { panel = Panel.NONE })
+                Panel.NONE -> {}
+            }
+        }
+
+        // ---------- toast ----------
+        AnimatedVisibility(d.toast != null, Modifier.align(Alignment.BottomCenter).padding(bottom = 92.dp), enter = fadeIn(), exit = fadeOut()) {
+            Capsule { Text(d.toast ?: "", style = Hud.body) }
         }
     }
+}
+
+// ------------------------------------------------------------------ instrument pieces
+
+@Composable
+private fun AltitudeCard(d: Derived, s: Settings) {
+    val a = d.altitudeM
+    val col = when { a == null -> Hud.Tertiary; a > s.altLimitM -> Hud.Red; a > s.altLimitM * 0.85f -> Hud.Orange; else -> Hud.Primary }
+    Card(Modifier.width(176.dp)) {
+        Column(Modifier.padding(start = 14.dp, end = 14.dp, top = 10.dp, bottom = 10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("ALTITUDE", style = Hud.caption, modifier = Modifier.weight(1f))
+                Text("LIMIT ${s.altLimitM.toInt()} m", style = Hud.caption.copy(color = Hud.Tertiary))
+            }
+            Row(verticalAlignment = Alignment.Bottom) {
+                Text(a?.let { "%.1f".format(it) } ?: "––", style = Hud.display.copy(color = col))
+                Spacer(Modifier.width(3.dp))
+                Text("m", style = Hud.title.copy(color = Hud.Secondary), modifier = Modifier.padding(bottom = 7.dp))
+                Spacer(Modifier.weight(1f))
+                ClimbIndicator(d.climbMps, Modifier.padding(bottom = 9.dp))
+            }
+            Sparkline(d.altHistory, Hud.Accent, Modifier.fillMaxWidth().height(26.dp), minRange = 1f)
+        }
+    }
+}
+
+@Composable
+private fun ClimbIndicator(v: Float, modifier: Modifier) {
+    val arrow = when { v > 0.1f -> "↑"; v < -0.1f -> "↓"; else -> "·" }
+    Text("$arrow %.1f".format(kotlin.math.abs(v)), style = Hud.footnote.copy(color = Hud.Secondary), modifier = modifier)
+}
+
+@Composable
+private fun LinkCapsule(stats: LinkStats, source: Source) {
+    val (label, color) = when {
+        source == Source.DEMO -> "Demo" to Hud.Accent
+        stats.state == LinkState.CONNECTED -> "Live" to Hud.Green
+        stats.state == LinkState.LOST -> "Lost" to Hud.Red
+        stats.state == LinkState.SEARCHING -> "Searching" to Hud.Orange
+        else -> "Offline" to Hud.Tertiary
+    }
+    Capsule {
+        Dot(color)
+        Text(label, style = Hud.body)
+        if (stats.state == LinkState.CONNECTED) {
+            Sep()
+            Text(if (stats.height > 0) "${stats.height}p ${stats.fps.toInt()}" else "–", style = Hud.footnote)
+            Sep()
+            Text("%.1f Mb/s".format(stats.kbps / 1000f), style = Hud.footnote)
+            if (source == Source.DRONE) {
+                Sep()
+                Text("%.0f%% loss".format(stats.loss * 100), style = Hud.footnote.copy(color = if (stats.loss > 0.1f) Hud.Orange else Hud.Secondary))
+            }
+        }
+    }
+}
+
+@Composable
+private fun PowerCapsule(tel: Telemetry, d: Derived) {
+    Capsule {
+        BatteryGlyph(tel.batteryPct)
+        Text(tel.batteryPct?.let { "$it%" } ?: "–", style = Hud.body)
+        Sep()
+        Icon(Icons.Rounded.SportsEsports, null, tint = Hud.Secondary, modifier = Modifier.size(15.dp))
+        Text(tel.remoteBatteryPct?.let { "$it%" } ?: "–", style = Hud.footnote)
+        d.minutesLeft?.let {
+            Sep()
+            Text("~$it min", style = Hud.footnote.copy(color = if (it < 2) Hud.Red else Hud.Secondary))
+        }
+    }
+}
+
+/** iOS-style battery glyph. */
+@Composable
+private fun BatteryGlyph(pct: Int?) {
+    val p = (pct ?: 0) / 100f
+    val fill = when { pct == null -> Hud.Tertiary; pct <= 20 -> Hud.Red; else -> Hud.Primary }
+    Canvas(Modifier.width(24.dp).height(11.dp)) {
+        val w = size.width - 2.dp.toPx()
+        val r = CornerRadius(3.dp.toPx())
+        drawRoundRect(Hud.Secondary, size = Size(w, size.height), cornerRadius = r, style = Stroke(1.dp.toPx()))
+        val inset = 2.dp.toPx()
+        drawRoundRect(fill, topLeft = Offset(inset, inset), size = Size((w - inset * 2) * p.coerceIn(0f, 1f), size.height - inset * 2), cornerRadius = CornerRadius(1.5.dp.toPx()))
+        drawRoundRect(Hud.Secondary, topLeft = Offset(w + 0.5.dp.toPx(), size.height * 0.33f), size = Size(1.5.dp.toPx(), size.height * 0.34f), cornerRadius = CornerRadius(1f))
+    }
+}
+
+@Composable
+private fun RecCapsule(seconds: Int) {
+    val a by rememberInfiniteTransition(label = "rec").animateFloat(1f, 0.3f, infiniteRepeatable(tween(700), RepeatMode.Reverse), label = "a")
+    Row(
+        Modifier.clip(RoundedCornerShape(8.dp)).background(Hud.Red).padding(horizontal = 10.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Dot(Color.White.copy(alpha = a), 6.dp)
+        Spacer(Modifier.width(6.dp))
+        Text(hmmss(seconds), style = Hud.body)
+    }
+}
+
+@Composable
+private fun AlertBanner(a: Alert) {
+    val c = when (a.severity) { Severity.INFO -> Hud.Blue; Severity.CAUTION -> Hud.Orange; Severity.WARNING -> Hud.Red }
+    Row(
+        Modifier.clip(RoundedCornerShape(50)).background(Hud.Material)
+            .border(1.dp, c.copy(alpha = 0.8f), RoundedCornerShape(50))
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Dot(c, 8.dp)
+        Spacer(Modifier.width(8.dp))
+        Text(a.text, style = Hud.body)
+    }
+}
+
+/** Apple camera-style record button: white ring, red disc that becomes a rounded square while recording. */
+@Composable
+private fun RecordButton(recording: Boolean, onClick: () -> Unit) {
+    val inner by animateDpAsState(if (recording) 24.dp else 50.dp, label = "inner")
+    val corner by animateDpAsState(if (recording) 6.dp else 25.dp, label = "corner")
+    Box(
+        Modifier.size(64.dp).border(3.dp, Color.White, CircleShape)
+            .clickable(remember { MutableInteractionSource() }, null, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) { Box(Modifier.size(inner).clip(RoundedCornerShape(corner)).background(Hud.Red)) }
 }
 
 // ------------------------------------------------------------------ video surfaces
@@ -225,10 +384,9 @@ private fun DroneVideo(vm: FlightViewModel, modifier: Modifier, onTexture: (Text
 }
 
 @Composable
-private fun DemoCamera(modifier: Modifier) {
+private fun DemoCamera(vm: FlightViewModel, modifier: Modifier) {
     val ctx = LocalContext.current
     val owner = LocalLifecycleOwner.current
-    val vm = androidx.lifecycle.viewmodel.compose.viewModel<FlightViewModel>()
     DisposableEffect(Unit) {
         vm.demo.start(null)
         onDispose { vm.demo.stop() }
@@ -236,9 +394,7 @@ private fun DemoCamera(modifier: Modifier) {
     val granted = ContextCompat.checkSelfPermission(ctx, android.Manifest.permission.CAMERA) ==
         android.content.pm.PackageManager.PERMISSION_GRANTED
     if (!granted) {
-        Box(modifier, contentAlignment = Alignment.Center) {
-            Text("Demo mode needs camera permission", style = Hud.mid)
-        }
+        Box(modifier, contentAlignment = Alignment.Center) { Text("Demo mode needs camera permission", style = Hud.body) }
         return
     }
     AndroidView(modifier = modifier, factory = { c ->
@@ -255,110 +411,5 @@ private fun DemoCamera(modifier: Modifier) {
     })
 }
 
-// ------------------------------------------------------------------ small pieces
-
-@Composable
-fun Glass(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
-    Box(
-        modifier
-            .clip(RoundedCornerShape(14.dp))
-            .background(Hud.Glass)
-            .border(1.dp, Hud.GlassStroke, RoundedCornerShape(14.dp)),
-    ) { content() }
-}
-
-@Composable
-private fun Chip(text: String, color: Color) {
-    Box(
-        Modifier.clip(RoundedCornerShape(50)).background(Hud.Glass)
-            .border(1.dp, color.copy(alpha = 0.6f), RoundedCornerShape(50))
-            .padding(horizontal = 10.dp, vertical = 4.dp),
-    ) { Text(text, style = Hud.small.copy(color = color)) }
-}
-
-@Composable
-private fun LinkChip(state: LinkState, source: Source) {
-    val (txt, col) = when {
-        source == Source.DEMO -> "DEMO" to Hud.Amber
-        state == LinkState.CONNECTED -> "LINK OK" to Hud.Line
-        state == LinkState.LOST -> "LINK LOST" to Hud.Red
-        state == LinkState.SEARCHING -> "SEARCHING" to Hud.Amber
-        else -> "NO LINK" to Hud.TextDim
-    }
-    Chip(txt, col)
-}
-
-@Composable
-private fun RecChip(seconds: Int) {
-    val blink by rememberInfiniteTransition(label = "rec").animateFloat(
-        1f, 0.25f, infiniteRepeatable(tween(600), RepeatMode.Reverse), label = "a",
-    )
-    Row(
-        Modifier.clip(RoundedCornerShape(50)).background(Hud.Glass)
-            .border(1.dp, Hud.Red.copy(alpha = 0.7f), RoundedCornerShape(50))
-            .padding(horizontal = 10.dp, vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(Modifier.size(8.dp).clip(CircleShape).background(Hud.Red.copy(alpha = blink)))
-        Spacer(Modifier.width(6.dp))
-        Text("REC ${mmss(seconds)}", style = Hud.small.copy(color = Hud.Red))
-    }
-}
-
-@Composable
-private fun Gauge(label: String, pct: Int?) {
-    val p = pct ?: 0
-    val col = when { pct == null -> Hud.TextDim; p < 20 -> Hud.Red; p < 40 -> Hud.Amber; else -> Hud.Line }
-    Glass {
-        Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp).width(118.dp)) {
-            Row(verticalAlignment = Alignment.Bottom) {
-                Text(label, style = Hud.label, modifier = Modifier.weight(1f))
-                Text(pct?.let { "$it%" } ?: "--", style = Hud.mid.copy(color = col))
-            }
-            Spacer(Modifier.height(6.dp))
-            Box(Modifier.fillMaxWidthCompat().height(5.dp).clip(RoundedCornerShape(3.dp)).background(Hud.LineFaint)) {
-                Box(Modifier.fillMaxWidthFraction(p / 100f).height(5.dp).clip(RoundedCornerShape(3.dp)).background(col))
-            }
-        }
-    }
-}
-
-private fun Modifier.fillMaxWidthCompat() = this.then(Modifier.width(118.dp))
-private fun Modifier.fillMaxWidthFraction(f: Float) = this.then(Modifier.width((118 * f.coerceIn(0f, 1f)).dp))
-
-@Composable
-private fun Toggle(text: String, primary: Boolean, onClick: () -> Unit) {
-    Box(
-        Modifier.clip(RoundedCornerShape(12.dp)).background(Hud.Glass)
-            .border(1.dp, if (primary) Hud.Line.copy(alpha = 0.7f) else Hud.GlassStroke, RoundedCornerShape(12.dp))
-            .clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 9.dp),
-    ) { Text(text, style = Hud.small.copy(color = if (primary) Hud.Line else Hud.Text, fontWeight = FontWeight.SemiBold)) }
-}
-
-@Composable
-private fun IconToggle(icon: ImageVector, text: String, on: Boolean, onClick: () -> Unit) {
-    Row(
-        Modifier.clip(RoundedCornerShape(12.dp)).background(if (on) Hud.Line.copy(alpha = 0.16f) else Hud.Glass)
-            .border(1.dp, if (on) Hud.Line.copy(alpha = 0.7f) else Hud.GlassStroke, RoundedCornerShape(12.dp))
-            .clickable(onClick = onClick).padding(horizontal = 10.dp, vertical = 7.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(icon, null, tint = if (on) Hud.Line else Hud.TextDim, modifier = Modifier.size(16.dp))
-        Spacer(Modifier.width(6.dp))
-        Text(text, style = Hud.small.copy(color = if (on) Hud.Line else Hud.TextDim, fontSize = 10.sp))
-    }
-}
-
-@Composable
-private fun RoundButton(icon: ImageVector, tint: Color, sizeDp: Int, active: Boolean = false, onClick: () -> Unit) {
-    Box(
-        Modifier.size(sizeDp.dp).clip(CircleShape)
-            .background(if (active) Hud.Red.copy(alpha = 0.22f) else Hud.Glass)
-            .border(2.dp, tint.copy(alpha = 0.85f), CircleShape)
-            .clickable(onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) { Icon(icon, null, tint = tint, modifier = Modifier.size((sizeDp * 0.42f).dp)) }
-}
-
-private fun qualityColor(q: Float) = when { q > 0.9f -> Hud.Line; q > 0.6f -> Hud.Amber; else -> Hud.Red }
 private fun mmss(s: Int) = "%02d:%02d".format(s / 60, s % 60)
+private fun hmmss(s: Int) = "%02d:%02d:%02d".format(s / 3600, (s / 60) % 60, s % 60)

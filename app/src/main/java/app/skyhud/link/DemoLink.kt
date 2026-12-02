@@ -31,7 +31,7 @@ class DemoLink : DroneLink {
 
     override fun start(surface: Surface?) {
         job?.cancel()
-        _stats.value = LinkStats(LinkState.CONNECTED, 30f, 50f, 1f, 1280, 720, "DEMO")
+        _stats.value = LinkStats(LinkState.CONNECTED, 30f, 20f, 1f, 1280, 720, "", kbps = 3600, gop = 30, avgFrameKb = 15f, codec = "Phone camera")
         job = scope.launch {
             val t0 = System.nanoTime()
             var battery = 100f
