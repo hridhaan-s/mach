@@ -24,7 +24,6 @@ import java.util.Locale
 
 enum class Source { DRONE, DEMO }
 
-/** Raw altitude unit options. The drone's unit is unconfirmed, so the pilot picks it once. */
 enum class AltUnit(val label: String, val scale: Float) { CM("cm", 0.01f), DM("dm", 0.1f), M("m", 1f) }
 
 data class Settings(
@@ -42,7 +41,6 @@ data class Settings(
 enum class Severity { INFO, CAUTION, WARNING }
 data class Alert(val text: String, val severity: Severity)
 
-/** Everything the screen shows that isn't raw telemetry: derived numbers, history and state. */
 data class Derived(
     val altitudeM: Float? = null,
     val climbMps: Float = 0f,
@@ -77,7 +75,6 @@ class FlightViewModel(app: Application) : AndroidViewModel(app) {
     private var tts: TextToSpeech? = null
     private val vibrator = app.getSystemService(Vibrator::class.java)
 
-    // smoothing / history
     private var zeroOffsetM = 0f
     private var smoothAlt: Float? = null
     private var lastAltT = 0L
@@ -87,7 +84,6 @@ class FlightViewModel(app: Application) : AndroidViewModel(app) {
     private val kbpsHist = ArrayDeque<Float>()
     private var armedSince = 0L
     private var lastSample = 0L
-    // alert latches so each warning is spoken once
     private var spokenBatt = 101
     private var overLimit = false
     private var wasConnected = false
@@ -100,8 +96,6 @@ class FlightViewModel(app: Application) : AndroidViewModel(app) {
             while (true) { update(link.telemetry.value); delay(100) }
         }
     }
-
-    // ------------------------------------------------------------------ settings
 
     private fun loadSettings() = Settings(
         altLimitM = prefs.getFloat("limit", 15f),
@@ -126,15 +120,12 @@ class FlightViewModel(app: Application) : AndroidViewModel(app) {
             .apply()
     }
 
-    /** Treat the current reading as 0 m (e.g. when the drone sits on a table). */
     fun zeroAltitude() {
         val raw = link.telemetry.value.rawFields["Altitude"] ?: return flash("No altitude data yet")
         zeroOffsetM = raw * settings.value.altUnit.scale
         smoothAlt = null
         flash("Altitude zeroed")
     }
-
-    // ------------------------------------------------------------------ per-tick
 
     private fun altitudeOf(t: Telemetry): Float? {
         val raw = t.rawFields["Altitude"]
@@ -162,7 +153,7 @@ class FlightViewModel(app: Application) : AndroidViewModel(app) {
         if (t.armed && armedSince == 0L) armedSince = now
         if (!t.armed && armedSince != 0L && (alt ?: 0f) < 0.3f) armedSince = 0L
 
-        if (now - lastSample >= 200) { // 5 Hz history, 60 s window
+        if (now - lastSample >= 200) {
             lastSample = now
             if (source.value == Source.DRONE) blackBox.log(t, link.stats.value, smoothAlt)
             smoothAlt?.let { altHist.addLast(it); if (altHist.size > 300) altHist.removeFirst() }
@@ -183,7 +174,6 @@ class FlightViewModel(app: Application) : AndroidViewModel(app) {
         )
     }
 
-    /** Works out the current banner and speaks each new warning once. */
     private fun alerts(t: Telemetry, alt: Float?, s: Settings): Alert? {
         val st = link.stats.value.state
         val b = t.batteryPct
@@ -199,7 +189,7 @@ class FlightViewModel(app: Application) : AndroidViewModel(app) {
             for (level in intArrayOf(30, 20, 10)) {
                 if (b <= level && spokenBatt > level) { spokenBatt = level; say("Battery $level percent"); buzz() }
             }
-            if (b > spokenBatt + 5) spokenBatt = 101 // battery swapped
+            if (b > spokenBatt + 5) spokenBatt = 101
             if (out == null && b <= 20) out = Alert("Low battery · $b%  Land soon", if (b <= 10) Severity.WARNING else Severity.CAUTION)
         }
         if (alt != null) {
@@ -220,7 +210,6 @@ class FlightViewModel(app: Application) : AndroidViewModel(app) {
         try { vibrator?.vibrate(VibrationEffect.createWaveform(longArrayOf(0, 60, 80, 60), -1)) } catch (_: Exception) {}
     }
 
-    /** Linear fit of the battery drop over the last few minutes; null until there is enough data. */
     private fun minutesLeft(batt: Int?): Int? {
         if (batt == null || battHistory.size < 2) return null
         val (t0, b0) = battHistory.first()
@@ -228,10 +217,8 @@ class FlightViewModel(app: Application) : AndroidViewModel(app) {
         val drop = b0 - b1
         if (drop <= 0 || t1 - t0 < 30_000) return null
         val perMin = drop / ((t1 - t0) / 60_000f)
-        return ((batt - 15) / perMin).toInt().coerceAtLeast(0) // keep 15% reserve
+        return ((batt - 15) / perMin).toInt().coerceAtLeast(0)
     }
-
-    // ------------------------------------------------------------------ actions
 
     private var recJob: Job? = null
     fun toggleRecord() {

@@ -104,7 +104,7 @@ fun FlightScreen(vm: FlightViewModel) {
     val textureRef = remember { mutableStateOf<TextureView?>(null) }
     var panel by remember { mutableStateOf(Panel.NONE) }
     var flash by remember { mutableStateOf(false) }
-    var chrome by remember { mutableStateOf(true) }      // tap video to hide / show the HUD
+    var chrome by remember { mutableStateOf(true) }
     var shot by remember { mutableStateOf<Shot?>(null) }
     var drill by remember { mutableStateOf<Drill?>(null) }
     var tour by remember { mutableStateOf(false) }
@@ -123,14 +123,12 @@ fun FlightScreen(vm: FlightViewModel) {
     }
     LaunchedEffect(flash) { if (flash) { kotlinx.coroutines.delay(120); flash = false } }
 
-    // The remote's buttons: every change in the event counters is one press.
     var lastPhoto by remember { mutableStateOf(tel.photoEvent) }
     var lastVideo by remember { mutableStateOf(tel.videoEvent) }
     LaunchedEffect(tel.photoEvent) { if (tel.photoEvent != lastPhoto) { lastPhoto = tel.photoEvent; snap() } }
     LaunchedEffect(tel.videoEvent) { if (tel.videoEvent != lastVideo) { lastVideo = tel.videoEvent; vm.toggleRecord() } }
 
     Box(Modifier.fillMaxSize().background(Hud.Bg)) {
-        // ---------- video ----------
         val fx = Modifier.fillMaxSize()
             .graphicsLayer {
                 if (Build.VERSION.SDK_INT >= 31) renderEffect = when {
@@ -145,12 +143,10 @@ fun FlightScreen(vm: FlightViewModel) {
         if (chrome && !cine) HudOverlay(d.altitudeM, s.grid, s.altLimitM)
         if (cine) Letterbox(showGrid = s.grid || shot != null)
 
-        // shutter flash
         AnimatedVisibility(flash, enter = fadeIn(tween(40)), exit = fadeOut(tween(220))) {
             Box(Modifier.fillMaxSize().background(Color(0x66FFFFFF)))
         }
 
-        // ---------- top status ----------
         if (chrome) Row(
             Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -163,7 +159,6 @@ fun FlightScreen(vm: FlightViewModel) {
             PowerCapsule(tel, d)
         }
 
-        // ---------- alert banner ----------
         AnimatedVisibility(
             d.alert != null, Modifier.align(Alignment.TopCenter).padding(top = 58.dp),
             enter = fadeIn() + slideInVertically { -it / 2 }, exit = fadeOut() + slideOutVertically { -it / 2 },
@@ -172,7 +167,6 @@ fun FlightScreen(vm: FlightViewModel) {
             if (a != null) AlertBanner(a)
         }
 
-        // ---------- instruments ----------
         if (chrome && shot == null) Column(
             Modifier.align(Alignment.CenterStart).padding(start = 20.dp, top = 30.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -186,7 +180,6 @@ fun FlightScreen(vm: FlightViewModel) {
             }
         }
 
-        // ---------- bottom controls ----------
         if (chrome && shot == null) Row(
             Modifier.align(Alignment.BottomStart).padding(start = 20.dp, bottom = 18.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -221,7 +214,6 @@ fun FlightScreen(vm: FlightViewModel) {
             }
         }
 
-        // ---------- empty state ----------
         if (chrome && shot == null && source == Source.DRONE && stats.state != LinkState.CONNECTED && panel == Panel.NONE) {
             Card(Modifier.align(Alignment.Center), radius = 20.dp) {
                 Column(Modifier.padding(horizontal = 24.dp, vertical = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -238,7 +230,6 @@ fun FlightScreen(vm: FlightViewModel) {
             }
         }
 
-        // ---------- panels ----------
         AnimatedVisibility(
             panel != Panel.NONE, Modifier.align(Alignment.CenterEnd).padding(top = 12.dp, bottom = 12.dp, end = 12.dp),
             enter = fadeIn() + slideInHorizontally { it / 3 }, exit = fadeOut() + slideOutHorizontally { it / 3 },
@@ -256,7 +247,6 @@ fun FlightScreen(vm: FlightViewModel) {
             }
         }
 
-        // ---------- guided shot ----------
         shot?.let { sh ->
             ShotTake(
                 sh, d.climbMps,
@@ -270,7 +260,6 @@ fun FlightScreen(vm: FlightViewModel) {
                 modifier = Modifier.align(Alignment.TopCenter).padding(top = 64.dp))
         }
 
-        // ---------- toast ----------
         AnimatedVisibility(d.toast != null, Modifier.align(Alignment.BottomCenter).padding(bottom = 92.dp), enter = fadeIn(), exit = fadeOut()) {
             Capsule { Text(d.toast ?: "", style = Hud.body) }
         }
@@ -280,7 +269,6 @@ fun FlightScreen(vm: FlightViewModel) {
     }
 }
 
-/** 2.39:1 bars over the video, with an optional thirds grid inside the picture area. */
 @Composable
 private fun Letterbox(showGrid: Boolean) {
     Canvas(Modifier.fillMaxSize()) {
@@ -301,9 +289,6 @@ private fun Letterbox(showGrid: Boolean) {
     }
 }
 
-// ------------------------------------------------------------------ instrument pieces
-
-/** Phone's local time, following the 12/24-hour system setting. Updates on the minute. */
 @Composable
 private fun Clock() {
     val ctx = LocalContext.current
@@ -403,7 +388,6 @@ private fun PowerCapsule(tel: Telemetry, d: Derived) {
     }
 }
 
-/** iOS-style battery glyph. */
 @Composable
 private fun BatteryGlyph(pct: Int?) {
     val p = (pct ?: 0) / 100f
@@ -446,7 +430,6 @@ private fun AlertBanner(a: Alert) {
     }
 }
 
-/** Apple camera-style record button: white ring, red disc that becomes a rounded square while recording. */
 @Composable
 private fun RecordButton(recording: Boolean, onClick: () -> Unit) {
     val inner by animateDpAsState(if (recording) 24.dp else 50.dp, label = "inner")
@@ -457,8 +440,6 @@ private fun RecordButton(recording: Boolean, onClick: () -> Unit) {
         contentAlignment = Alignment.Center,
     ) { Box(Modifier.size(inner).clip(RoundedCornerShape(corner)).background(Hud.Red)) }
 }
-
-// ------------------------------------------------------------------ video surfaces
 
 @Composable
 private fun DroneVideo(vm: FlightViewModel, modifier: Modifier, onTexture: (TextureView) -> Unit) {

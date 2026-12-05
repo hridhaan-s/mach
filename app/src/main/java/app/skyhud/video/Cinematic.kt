@@ -24,15 +24,9 @@ import androidx.media3.transformer.ExportResult
 import androidx.media3.transformer.Transformer
 import java.io.File
 
-/**
- * Cinematic look: 2.39:1 widescreen, gentle contrast, slightly muted saturation and a warm
- * highlight / cool shadow tint ("film" grade). Used live in the viewfinder and to export a
- * graded copy of each recording.
- */
 object Cinematic {
     const val ASPECT = 2.39f
 
-    /** Warm-ish grade as a 4×5 Android colour matrix. */
     private fun grade(): ColorMatrix {
         val m = ColorMatrix(floatArrayOf(
             1.06f, 0.02f, 0f, 0f, -4f,
@@ -55,7 +49,6 @@ object Cinematic {
     @RequiresApi(31)
     fun liveEffect(): RenderEffect = RenderEffect.createColorFilterEffect(ColorMatrixColorFilter(grade()))
 
-    /** Warm tint for export, as a 4×4 column-major RGB matrix (Media3 convention). */
     @OptIn(UnstableApi::class)
     private val warm = RgbMatrix { _, _ ->
         floatArrayOf(
@@ -66,10 +59,6 @@ object Cinematic {
         )
     }
 
-    /**
-     * Writes a cinematic copy of [source] to Movies/Mach. Must be called on a thread with a
-     * Looper (the main thread is fine). [done] receives true on success.
-     */
     @OptIn(UnstableApi::class)
     fun export(ctx: Context, source: Uri, done: (Boolean) -> Unit) {
         val tmp = File(ctx.cacheDir, "cine_${System.currentTimeMillis()}.mp4")

@@ -1,6 +1,5 @@
 package app.skyhud.video
 
-/** Tiny helpers for Annex-B H.264 (00 00 01 / 00 00 00 01 start codes). */
 object H264 {
     data class Nal(val type: Int, val start: Int, val end: Int)
 
@@ -28,7 +27,6 @@ object H264 {
     fun looksLikeJpeg(buf: ByteArray, len: Int = buf.size): Boolean =
         len > 2 && (buf[0].toInt() and 0xff) == 0xFF && (buf[1].toInt() and 0xff) == 0xD8
 
-    /** Returns (sps, pps) each with a 4-byte start code, or null. */
     fun spsPps(buf: ByteArray, len: Int = buf.size): Pair<ByteArray, ByteArray>? {
         var sps: ByteArray? = null
         var pps: ByteArray? = null

@@ -1,10 +1,47 @@
 # Mach
 
-**TEAM HR**: an Airforce-style HUD app for the Lifelong LLCDRR01 / NOT "UDP family" toy drone.
+Mach is an Android flight app for the Lifelong LLCDRR01, a cheap Wi-Fi camera drone sold in India. It's a replacement for the stock app, which shows the video and not much else. Mach adds a proper heads-up display on top of the live feed, with real altitude, battery levels and an idea of how much flying time you have left.
 
-- Live 720p H.264 video from the drone (172.16.11.1)
-- Real altitude and battery telemetry, with a remote-battery gauge, flight timer and time-left estimate
-- Lossless MP4 recording, enhanced photos, and the remote's photo/record buttons
-- Demo mode using the phone camera
+![Mach in flight: altitude, battery and link status over the live video](screenshots/flight.png)
 
-Built with Kotlin and Jetpack Compose. CI builds the APK on every push (see Actions → mach-apk).
+## What it does
+
+The drone streams 720p H.264 over its own Wi-Fi network. Mach decodes that stream directly and draws the HUD over it. At the top you get the link quality (resolution, frame rate, bitrate and packet loss), the time, the drone battery, the remote's battery and an estimate of the minutes left. That estimate comes from how fast the battery has been dropping during this flight, and it keeps 15% in reserve so "0 min" still means you can land.
+
+On the left is the altitude card. It shows height in metres or feet, the climb rate and a small chart of the last minute. A tape on the right edge shows the same height with your limit marked in orange. You pick the limit in settings (10, 15, 20 or 30 m). When you get close to it the number turns orange, and over it a warning appears at the top. With voice alerts on, Mach also reads the warnings out loud, so you don't have to look down while flying. It warns once each for low battery, lost signal, crossing the limit and the drone flying itself home.
+
+![Settings panel open while the altitude warning is showing](screenshots/settings.png)
+
+Recording saves the drone's H.264 stream straight into an MP4 without re-encoding it, so you get exactly what the camera sent. Photos are grabbed from the feed and lightly sharpened and color corrected if Enhance is on. The photo and record buttons on the physical remote work too. Everything lands in `Pictures/Mach` and `Movies/Mach`, and there's a gallery inside the app for looking back at it.
+
+Cinematic mode crops the view to 2.39:1 with a film-style grade. Each recording also gets a graded widescreen copy saved next to the original. Under Learn there are guided shots like the dronie, rise reveal, push in and pull back. Each one tells you where to start and what to do with the sticks, and it can start and stop recording for you. There are also short practice drills for holding a hover and climbing smoothly.
+
+![Cinematic mode with the diagnostics panel open](screenshots/cinematic.png)
+
+Diagnostics shows everything happening on the link, from ports and codec details down to jitter and the raw telemetry fields. Every flight is also logged to a CSV file with altitude and battery readings, which helped a lot when working out what the raw numbers mean.
+
+If the drone isn't around, demo mode uses the phone's camera, so you can try the interface on the ground.
+
+## How it talks to the drone
+
+The drone doesn't publish a protocol. I worked it out by reading how the stock app does it. The phone joins the drone's `NOT_...` Wi-Fi network and talks to it over UDP at `172.16.11.1`. One port starts the video, another receives it, and a third carries a heartbeat out and telemetry back. Mach only reads from the drone. You still fly with the physical remote.
+
+Other drones from the same family that use the MJPEG stream on `192.168.28.1` aren't supported.
+
+## Building
+
+It's a regular Gradle project with Kotlin and Jetpack Compose. It targets Android 15 and runs on Android 10 or newer.
+
+```sh
+git clone https://github.com/hridhaan-s/mach.git
+cd mach
+gradle assembleDebug
+```
+
+You'll need JDK 17 or newer and the Android SDK. The APK ends up in `app/build/outputs/apk/debug/`. GitHub Actions also builds it on every push, so you can download it from the latest run under the Actions tab.
+
+## Notes
+
+The screenshots are mockups drawn from the app's layout with made-up flight data. They aren't captures from a real flight.
+
+Altitude comes from the drone's barometer, which drifts. If the readout looks wrong, hover at a height you know and switch the raw unit in settings until it matches, or use Zero to reset it on the ground.

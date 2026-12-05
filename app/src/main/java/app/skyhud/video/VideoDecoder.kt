@@ -7,10 +7,6 @@ import android.media.MediaFormat
 import android.util.Log
 import android.view.Surface
 
-/**
- * Decodes the drone's frames onto a Surface. Handles H.264 (hardware MediaCodec) and,
- * as a fallback, MJPEG (each frame is a JPEG, handed back as a Bitmap).
- */
 class VideoDecoder(
     private val surface: Surface,
     private val onSize: (Int, Int) -> Unit,
@@ -33,7 +29,7 @@ class VideoDecoder(
 
     private fun feedH264(frame: ByteArray, len: Int, ptsUs: Long) {
         if (codec == null) {
-            val csd = H264.spsPps(frame, len) ?: return // wait for a keyframe with SPS/PPS
+            val csd = H264.spsPps(frame, len) ?: return
             val fmt = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, 1280, 720).apply {
                 setByteBuffer("csd-0", java.nio.ByteBuffer.wrap(csd.first))
                 setByteBuffer("csd-1", java.nio.ByteBuffer.wrap(csd.second))

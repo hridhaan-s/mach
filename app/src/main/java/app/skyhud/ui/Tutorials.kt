@@ -53,8 +53,6 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import kotlin.math.abs
 
-// ====================================================================== welcome tour
-
 private data class Page(val icon: ImageVector, val title: String, val body: String)
 
 private val pages = listOf(
@@ -98,7 +96,6 @@ fun Onboarding(onDone: () -> Unit) {
                 }
             }
         }
-        // dots + buttons
         Row(
             Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 28.dp, vertical = 18.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -121,15 +118,12 @@ fun Onboarding(onDone: () -> Unit) {
     }
 }
 
-// ====================================================================== flight school
-
 enum class Drill(val title: String, val goal: String, val icon: ImageVector) {
     HOVER("Hover hold", "Hold your height within ±0.3 m for 20 s", Icons.Rounded.Height),
     STEP("Step up, step down", "Climb 2 m, hold 5 s, come back down, hold 5 s", Icons.Rounded.Straighten),
     SMOOTH("Smooth climb", "Climb 3 m without going faster than 0.8 m/s", Icons.Rounded.Speed),
 }
 
-/** Live drill checker. Feeds on the smoothed altitude and climb rate; shows a small card. */
 @Composable
 fun DrillCard(drill: Drill, altitude: Float?, climb: Float, onExit: () -> Unit, modifier: Modifier = Modifier) {
     val liveAlt by rememberUpdatedState(altitude)

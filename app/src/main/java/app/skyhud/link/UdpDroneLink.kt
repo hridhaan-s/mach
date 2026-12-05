@@ -19,12 +19,6 @@ import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.SocketTimeoutException
 
-/**
- * Talks to the Lifelong LLCDRR01 / NOT "UDP family" drone (172.16.11.1), as worked out from the
- * stock Nabhyan app (see PROTOCOL.md):
- *  - video: H.264, 32-byte header per UDP packet, arrives on our port 1234 after an "open" on :23459
- *  - telemetry: heartbeat CA 47 D1 to :23458 every second, drone answers with cmd 0xD7 sub-frames
- */
 class UdpDroneLink(private val context: Context) : DroneLink {
 
     companion object {
@@ -38,10 +32,6 @@ class UdpDroneLink(private val context: Context) : DroneLink {
         val IFRAME = bytes("A8 8A 24 00 02 00 00 00 01 00")
         val HEARTBEAT = bytes("CA 47 D1 00 00 00 00 00")
 
-        /**
-         * Raw altitude unit → metres. The stock app never displays altitude, so the unit is
-         * unconfirmed. Decimetres is the best guess; calibrate with a hover at a known height.
-         */
         var ALT_SCALE = 0.1f
 
         private fun bytes(hex: String) = hex.split(" ").map { it.toInt(16).toByte() }.toByteArray()
@@ -89,9 +79,6 @@ class UdpDroneLink(private val context: Context) : DroneLink {
         _stats.value = LinkStats()
     }
 
-    // ----------------------------------------------------------------- sockets
-
-    /** With "no internet" Wi-Fi, Android may route 172.16.x via mobile data. Pin sockets to Wi-Fi. */
     private fun wifiNetwork(): Network? {
         val cm = context.getSystemService(ConnectivityManager::class.java) ?: return null
         return cm.allNetworks.firstOrNull { cm.getNetworkCapabilities(it)?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true }
@@ -111,9 +98,6 @@ class UdpDroneLink(private val context: Context) : DroneLink {
         s?.send(DatagramPacket(data, data.size, drone, port))
     }
 
-    // ----------------------------------------------------------------- loops
-
-    /** Opens the stream and re-sends "open" whenever video stalls, like the stock app's 1 s timer. */
     private fun controlLoop() {
         try {
             cmdSock = udp(CMD_PORT)
@@ -155,7 +139,6 @@ class UdpDroneLink(private val context: Context) : DroneLink {
         var lastNum = -1L
         var good = 0; var expected = 0
         var fpsCount = 0; var fpsT = System.currentTimeMillis()
-        // diagnostics
         var winBytes = 0L; var totalFrames = 0L; var dropped = 0L; var packets = 0L
         var lastArrival = 0L; var gapSum = 0.0; var gapSq = 0.0; var gapN = 0
         var sinceKey = 0; var gop = 0; var keyReqs = 0
@@ -175,11 +158,11 @@ class UdpDroneLink(private val context: Context) : DroneLink {
                 val offset = u32(buf, 24).toInt()
                 val dataLen = minOf(u32(buf, 28).toInt(), n - 32)
 
-                if (num != curNum) {             // a new frame starts
+                if (num != curNum) {
                     curNum = num; curLen = frameLen; curKey = key; expectPack = 0
                     frame.reset()
                 }
-                if (packNum != expectPack || offset != frame.size()) { // gap: drop until next keyframe
+                if (packNum != expectPack || offset != frame.size()) {
                     if (expectPack != -1) needKey = true
                     expectPack = -1
                     continue
@@ -188,7 +171,6 @@ class UdpDroneLink(private val context: Context) : DroneLink {
                 expectPack++
 
                 if (expectPack == packTotal && frame.size() == curLen) {
-                    // complete frame
                     if (lastNum >= 0) {
                         val step = (num - lastNum).toInt().coerceIn(1, 30)
                         expected += step; dropped += step - 1
@@ -274,8 +256,8 @@ class UdpDroneLink(private val context: Context) : DroneLink {
                         val f = parse63(buf, d)
                         val photo = f["Photo"] == 1
                         val video = f["Video"] == 1
-                        if (photo && !prevPhoto) photoEv++          // press
-                        if (!video && prevVideo) videoEv++          // release (as the stock app does)
+                        if (photo && !prevPhoto) photoEv++
+                        if (!video && prevVideo) videoEv++
                         prevPhoto = photo; prevVideo = video
                         _telemetry.value = Telemetry(
                             altitudeM = f.getValue("Altitude") * ALT_SCALE,
@@ -304,7 +286,6 @@ class UdpDroneLink(private val context: Context) : DroneLink {
         }
     }
 
-    /** Decodes the 16-byte cmd 0x3F block (field layout from libnative_socket HandleRecData). */
     private fun parse63(b: ByteArray, d: Int): Map<String, Int> {
         fun u8(k: Int) = b[d + k].toInt() and 0xff
         var word = 0L

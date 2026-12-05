@@ -45,10 +45,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 
-/**
- * A shot recipe. [climb] is the target vertical speed in m/s (null = hold height). [side] says
- * whether the diagram is a side view (height matters) or a top view (orbits).
- */
 enum class Shot(
     val title: String,
     val level: String,
@@ -87,7 +83,6 @@ enum class Shot(
         "Adjust gently to keep the subject centred"), side = false),
 }
 
-/** Little animated diagram of the flight path: a subject and a dot travelling along the path. */
 @Composable
 fun ShotDiagram(shot: Shot, modifier: Modifier) {
     val t by rememberInfiniteTransition(label = "path").animateFloat(
@@ -98,7 +93,6 @@ fun ShotDiagram(shot: Shot, modifier: Modifier) {
         val ground = h * 0.86f
         val subject = Offset(w * 0.28f, ground)
         if (shot.side) drawLine(Hud.Hairline, Offset(0f, ground), Offset(w, ground), 1.dp.toPx())
-        // subject
         drawCircle(Hud.Secondary, 5.dp.toPx(), if (shot.side) subject - Offset(0f, 5.dp.toPx()) else center)
         val path = pathFor(shot, w, h, ground, subject)
         drawPath(path, Hud.Tertiary, style = Stroke(1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 6f))))
@@ -113,7 +107,6 @@ private fun DrawScope.pathFor(shot: Shot, w: Float, h: Float, ground: Float, s: 
     when (shot) {
         Shot.DRONIE -> { moveTo(s.x + w * 0.14f, ground - h * 0.25f); lineTo(w * 0.9f, h * 0.12f) }
         Shot.REVEAL -> {
-            // wall + vertical rise behind it
             drawLine(Hud.Secondary, Offset(w * 0.55f, ground), Offset(w * 0.55f, ground - h * 0.4f), 3.dp.toPx(), StrokeCap.Round)
             moveTo(w * 0.68f, ground - h * 0.12f); lineTo(w * 0.68f, h * 0.1f)
         }
@@ -125,7 +118,6 @@ private fun DrawScope.pathFor(shot: Shot, w: Float, h: Float, ground: Float, s: 
     }
 }
 
-/** Library list inside the Learn panel. */
 @Composable
 fun ShotLibrary(onPick: (Shot) -> Unit) {
     Card(Modifier.padding(horizontal = 10.dp).fillMaxWidth(), radius = 12.dp) {
@@ -151,7 +143,6 @@ fun ShotLibrary(onPick: (Shot) -> Unit) {
     }
 }
 
-/** Shot detail before starting: big diagram + steps + Start. */
 @Composable
 fun ShotDetail(shot: Shot, onStart: () -> Unit, onBack: () -> Unit) {
     Column(Modifier.padding(horizontal = 10.dp)) {
@@ -183,10 +174,6 @@ fun ShotDetail(shot: Shot, onStart: () -> Unit, onBack: () -> Unit) {
     }
 }
 
-/**
- * The live take: 3-2-1 countdown, then recording for the shot's length with a pace coach that
- * compares the drone's real climb rate to the recipe. Calls [onRecord] to start/stop recording.
- */
 @Composable
 fun ShotTake(shot: Shot, climb: Float, onRecord: (Boolean) -> Unit, onExit: () -> Unit, modifier: Modifier = Modifier) {
     val liveClimb by rememberUpdatedState(climb)
@@ -245,7 +232,6 @@ fun ShotTake(shot: Shot, climb: Float, onRecord: (Boolean) -> Unit, onExit: () -
     }
 }
 
-/** Compares the live climb rate to the recipe. Returns (hint, onTarget). */
 private fun pace(shot: Shot, climb: Float): Pair<String, Boolean> {
     val target = shot.climb
     return if (target == null) {

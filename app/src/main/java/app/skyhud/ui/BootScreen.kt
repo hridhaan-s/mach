@@ -34,7 +34,6 @@ import kotlinx.coroutines.launch
 const val APP_NAME = "Mach"
 const val TEAM_NAME = "TEAM HR"
 
-/** Quiet launch: team name, wordmark rising in, a hairline progress bar with status text. */
 @Composable
 fun BootScreen(onDone: () -> Unit) {
     val team = remember { Animatable(0f) }

@@ -19,7 +19,6 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import kotlin.math.floor
 
-/** Line art over the video: an optional thirds grid and a slim altitude scale on the right edge. */
 @Composable
 fun HudOverlay(
     altitudeM: Float?,
@@ -29,7 +28,6 @@ fun HudOverlay(
 ) {
     val tm = rememberTextMeasurer()
     Canvas(modifier.fillMaxSize()) {
-        // soft vignettes so white type reads on bright sky
         drawRect(Brush.verticalGradient(0f to Color(0x66000000), 0.22f to Color.Transparent), size = Size(size.width, size.height * 0.3f))
         drawRect(Brush.verticalGradient(0.7f to Color.Transparent, 1f to Color(0x80000000)), topLeft = Offset(0f, 0f), size = size)
         if (showGrid) grid()
@@ -69,13 +67,10 @@ private fun DrawScope.altitudeScale(tm: TextMeasurer, alt: Float?, limit: Float)
                 drawText(l, topLeft = Offset(x - 14.dp.toPx() - l.size.width, y - l.size.height / 2f))
             }
         }
-        // limit marker
         val ly = center.y - (limit - a) * pxPerM
         drawLine(Hud.Orange, Offset(x - 16.dp.toPx(), ly), Offset(x + 6.dp.toPx(), ly), 1.5.dp.toPx())
     }
-    // fade edges of the scale
     drawLine(Hud.Hairline, Offset(x, top), Offset(x, top + h), w)
-    // current-value caret
     if (alt != null) {
         val p = Path().apply {
             moveTo(x + 2.dp.toPx(), center.y)
@@ -86,7 +81,6 @@ private fun DrawScope.altitudeScale(tm: TextMeasurer, alt: Float?, limit: Float)
     }
 }
 
-/** Tiny line chart used inside cards (altitude history, bitrate, …). */
 @Composable
 fun Sparkline(values: List<Float>, color: Color, modifier: Modifier, minRange: Float = 1f) {
     Canvas(modifier) {

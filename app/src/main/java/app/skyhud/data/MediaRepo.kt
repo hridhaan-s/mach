@@ -8,7 +8,6 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 
-/** One photo or video that Mach saved. */
 data class MediaItem(
     val uri: Uri,
     val isVideo: Boolean,
@@ -23,7 +22,6 @@ data class MediaItem(
     val day: LocalDate get() = Instant.ofEpochMilli(takenMs).atZone(ZoneId.systemDefault()).toLocalDate()
 }
 
-/** Reads Pictures/Mach and Movies/Mach from MediaStore (files Mach created, so no permission needed). */
 object MediaRepo {
     fun load(ctx: Context): List<MediaItem> = (query(ctx, false) + query(ctx, true)).sortedByDescending { it.takenMs }
 

@@ -92,7 +92,6 @@ private fun rememberThumb(uri: Uri, px: Int = 320): Bitmap? {
     return b
 }
 
-/** Apple Photos-style library of everything Mach captured, grouped by day. */
 @Composable
 fun GalleryScreen(onClose: () -> Unit) {
     val ctx = LocalContext.current
@@ -113,7 +112,6 @@ fun GalleryScreen(onClose: () -> Unit) {
 
     Box(Modifier.fillMaxSize().background(Hud.Bg)) {
         Column(Modifier.fillMaxSize()) {
-            // ---------- header ----------
             Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 20.dp, top = 12.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 GlassButton(Icons.Rounded.ArrowBackIosNew, "Back", size = 36.dp, onClick = onClose)
                 Spacer(Modifier.width(12.dp))
@@ -202,8 +200,6 @@ private fun Tile(m: MediaItem, onClick: () -> Unit) {
         }
     }
 }
-
-// ------------------------------------------------------------------ full-screen viewer
 
 @Composable
 private fun Viewer(items: List<MediaItem>, start: Int, onClose: () -> Unit, onDeleted: () -> Unit) {
@@ -338,7 +334,6 @@ private fun bytes(b: Long): String = when {
     else -> "%.0f KB".format(b / 1024f)
 }
 
-/** Last capture, for the thumbnail button beside the shutter. Refreshes when [key] changes. */
 @Composable
 fun LastShotThumb(key: Any, onClick: () -> Unit) {
     val ctx = LocalContext.current

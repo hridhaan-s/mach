@@ -33,7 +33,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
-/** Dark rounded material with a hairline edge, like iOS's thick material. */
 @Composable
 fun Card(modifier: Modifier = Modifier, radius: Dp = 18.dp, content: @Composable () -> Unit) {
     Box(
@@ -44,7 +43,6 @@ fun Card(modifier: Modifier = Modifier, radius: Dp = 18.dp, content: @Composable
     ) { content() }
 }
 
-/** Pill-shaped container for a row of status items. */
 @Composable
 fun Capsule(modifier: Modifier = Modifier, content: @Composable RowScope.() -> Unit) {
     Row(
@@ -64,13 +62,11 @@ fun Dot(color: Color, size: Dp = 7.dp) {
     Box(Modifier.size(size).clip(CircleShape).background(color))
 }
 
-/** Thin vertical separator for capsules. */
 @Composable
 fun Sep() {
     Box(Modifier.width(0.5.dp).height(12.dp).background(Hud.Hairline))
 }
 
-/** Small uppercase label with a value under it. */
 @Composable
 fun Stat(label: String, value: String, unit: String = "", valueColor: Color = Hud.Primary) {
     Column {
@@ -85,7 +81,6 @@ fun Stat(label: String, value: String, unit: String = "", valueColor: Color = Hu
     }
 }
 
-/** Round glass button with a press-scale, like iOS controls. */
 @Composable
 fun GlassButton(
     icon: ImageVector,
@@ -108,7 +103,6 @@ fun GlassButton(
     }
 }
 
-/** iOS-style segmented control. */
 @Composable
 fun <T> Segmented(options: List<T>, selected: T, label: (T) -> String, onSelect: (T) -> Unit) {
     Row(
@@ -128,7 +122,6 @@ fun <T> Segmented(options: List<T>, selected: T, label: (T) -> String, onSelect:
     }
 }
 
-/** iOS-style switch. */
 @Composable
 fun Toggle(on: Boolean, onChange: (Boolean) -> Unit) {
     val track by animateColorAsState(if (on) Hud.Green else Hud.Fill, label = "t")
@@ -139,7 +132,6 @@ fun Toggle(on: Boolean, onChange: (Boolean) -> Unit) {
     ) { Box(Modifier.size(22.dp).clip(CircleShape).background(Color.White)) }
 }
 
-/** One row of a grouped settings / diagnostics list. */
 @Composable
 fun ListRow(title: String, trailing: @Composable () -> Unit) {
     Row(

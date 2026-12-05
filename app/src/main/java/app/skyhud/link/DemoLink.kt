@@ -16,10 +16,6 @@ import kotlinx.coroutines.launch
 import kotlin.math.max
 import kotlin.math.sin
 
-/**
- * Fake flight so the HUD can be tried without the drone. Video comes from the phone camera
- * (drawn by the UI), telemetry is a gentle simulated climb, hover and descent.
- */
 class DemoLink : DroneLink {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private var job: Job? = null

@@ -15,17 +15,12 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-/**
- * Lossless recording: the drone's own H.264 frames go straight into an MP4, with no re-encode,
- * so the file has exactly the quality the camera sent. Saved to Movies/SkyHUD.
- */
 class Recorder(private val context: Context) {
     private var muxer: MediaMuxer? = null
     private var track = -1
     private var firstPts = -1L
     private var pfd: ParcelFileDescriptor? = null
     private var pendingUri: android.net.Uri? = null
-    /** The last finished recording, for making a cinematic copy. */
     var lastSaved: android.net.Uri? = null
         private set
     var isRecording = false
@@ -59,7 +54,6 @@ class Recorder(private val context: Context) {
         return true
     }
 
-    /** Called for every encoded frame from the drone. */
     @Synchronized
     fun write(frame: ByteArray, key: Boolean, ptsUs: Long) {
         val m = muxer ?: return

@@ -22,7 +22,6 @@ import app.skyhud.data.LinkStats
 import app.skyhud.data.Telemetry
 import app.skyhud.link.UdpDroneLink
 
-/** Side panel shell: title bar with a close button, scrollable grouped content. */
 @Composable
 fun SidePanel(title: String, onClose: () -> Unit, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     Card(modifier.width(300.dp).fillMaxHeight(), radius = 22.dp) {
@@ -47,7 +46,6 @@ private fun KV(k: String, v: String, last: Boolean = false) {
     if (!last) RowDivider()
 }
 
-/** Everything technical, live: link, video, telemetry, raw fields. */
 @Composable
 fun DiagnosticsPanel(stats: LinkStats, tel: Telemetry, d: Derived, s: Settings, source: Source, onClose: () -> Unit, modifier: Modifier = Modifier) {
     SidePanel("Diagnostics", onClose, modifier) {

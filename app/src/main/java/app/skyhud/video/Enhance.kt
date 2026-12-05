@@ -18,11 +18,6 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-/**
- * "Better camera": the sensor can't be changed, but its output can be cleaned up.
- * Live view gets a contrast + saturation lift (GPU, Android 12+). Photos get that plus an
- * unsharp-mask sharpen, done on the full 1280×720 frame.
- */
 object Enhance {
     private fun colorMatrix(): ColorMatrix {
         val contrast = 1.12f
@@ -48,7 +43,6 @@ object Enhance {
         return out
     }
 
-    /** Unsharp mask with a 3×3 box blur: px + amount * (px - blur). */
     private fun sharpen(bmp: Bitmap, amount: Float) {
         val w = bmp.width; val h = bmp.height
         val src = IntArray(w * h); bmp.getPixels(src, 0, w, 0, 0, w, h)

@@ -7,11 +7,6 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-/**
- * Black box: while the drone is connected, appends one CSV row every 200 ms with the raw
- * telemetry and link numbers. Files live in Android/data/app.skyhud/files/flights/ and are
- * used to calibrate altitude units and battery behaviour from real flights.
- */
 class FlightRecorder(private val context: Context) {
     private var out: BufferedWriter? = null
     private var t0 = 0L
