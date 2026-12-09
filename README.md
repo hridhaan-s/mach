@@ -1,6 +1,8 @@
 # Mach
 
-Mach is an Android flight app for the Lifelong LLCDRR01, a cheap Wi-Fi camera drone sold in India. It's a replacement for the stock app, which shows the video and not much else. Mach adds a proper heads-up display on top of the live feed, with real altitude, battery levels and an idea of how much flying time you have left.
+The other day I was flying my drone and wondered what it was actually sending to my phone. So I watched the traffic from my laptop with Wireshark and Nmap, and worked out how the drone talks to its stock app, [Nabhyan](https://play.google.com/store/apps/details?id=com.lg.nabhyan). Nabhyan is a decent app for beginners, but I wanted more out of my drone and to test-pilot it up to its limits.
+
+Mach is the app I built for that. It puts a cockpit-style heads-up display on top of the live feed, with real altitude, battery levels and an idea of how much flying time you have left. **The drone was already sending all of this to the phone. The original app just never showed it to you.**
 
 **[Download the latest APK](https://github.com/hridhaan-s/mach/releases/latest/download/mach.apk)** for Android 10 or newer. Your phone will ask you to allow installs from your browser the first time.
 
@@ -8,7 +10,7 @@ Mach is an Android flight app for the Lifelong LLCDRR01, a cheap Wi-Fi camera dr
 
 ## What it does
 
-The drone streams 720p H.264 over its own Wi-Fi network. Mach decodes that stream directly and draws the HUD over it. At the top you get the link quality (resolution, frame rate, bitrate and packet loss), the time, the drone battery, the remote's battery and an estimate of the minutes left. That estimate comes from how fast the battery has been dropping during this flight, and it keeps 15% in reserve so "0 min" still means you can land.
+The drone streams 720p H.264 over its own Wi-Fi network. Mach decodes that stream directly and draws the HUD over it. At the top you get the link quality (resolution, frame rate, bitrate and packet loss), the time, the drone battery, the remote's battery and an estimate of the minutes left. That estimate comes from how fast the battery has been dropping during this flight, and it keeps 15% in reserve so "0 min" still means you can land. I wanted the app to push you toward landing safely, not run the battery flat in the air.
 
 On the left is the altitude card. It shows height in metres or feet, the climb rate and a small chart of the last minute. A tape on the right edge shows the same height with your limit marked in orange. You pick the limit in settings (10, 15, 20 or 30 m). When you get close to it the number turns orange, and over it a warning appears at the top. Mach also talks to you while you fly, so you don't have to look down at the phone. It notices on its own when you take off and when you land, and says so. It calls out your height every 5 m on the way up and warns you before you reach the limit. It also tells you when the battery hits 50, 30, 20 and 10 percent and when about two minutes of flying are left. When you land you hear how long the flight was and how high you went. Lost signal, the drone flying itself home, and starting or stopping a recording all get a callout too, and the urgent ones vibrate the phone as well.
 
