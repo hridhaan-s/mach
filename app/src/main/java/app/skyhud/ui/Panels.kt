@@ -111,7 +111,7 @@ fun SettingsPanel(vm: FlightViewModel, s: Settings, onTour: () -> Unit, onClose:
                 Segmented(listOf(false, true), s.feet, { if (it) "ft" else "m" }) { v -> vm.edit { it.copy(feet = v) } }
             }
             RowDivider()
-            ListRow("Voice alerts") { Toggle(s.voice) { v -> vm.edit { it.copy(voice = v) } } }
+            ListRow("Voice callouts") { Toggle(s.voice) { v -> vm.edit { it.copy(voice = v) } } }
         }
         SectionHeader("Altitude sensor")
         Group {
@@ -145,7 +145,7 @@ fun SettingsPanel(vm: FlightViewModel, s: Settings, onTour: () -> Unit, onClose:
                 Text("Replay", style = Hud.body.copy(color = Hud.Blue), modifier = Modifier.padding(4.dp).clickableNoRipple(onTour))
             }
             RowDivider()
-            ListRow("Mach") { Text("v0.5 · TEAM HR", style = Hud.footnote) }
+            ListRow("Mach") { Text("v0.6 · TEAM HR", style = Hud.footnote) }
         }
     }
 }

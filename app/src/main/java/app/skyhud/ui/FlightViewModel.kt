@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Context
 import android.os.VibrationEffect
 import android.os.Vibrator
+import android.media.MediaActionSound
 import android.speech.tts.TextToSpeech
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -88,6 +89,17 @@ class FlightViewModel(app: Application) : AndroidViewModel(app) {
     private var overLimit = false
     private var wasConnected = false
     private var lostSpoken = false
+    private var airborne = false
+    private var groundRef: Float? = null
+    private var aboveSince = 0L
+    private var lowSince = 0L
+    private var takeoffAt = 0L
+    private var flightMax = 0f
+    private var milestone = 0
+    private var nearLimit = false
+    private var minutesSpoken = false
+    private var rthSpoken = false
+    private val shutter = MediaActionSound().apply { load(MediaActionSound.SHUTTER_CLICK) }
 
     init {
         drone.frameSink = { f, key, pts -> recorder.write(f, key, pts) }
@@ -153,6 +165,8 @@ class FlightViewModel(app: Application) : AndroidViewModel(app) {
         if (t.armed && armedSince == 0L) armedSince = now
         if (!t.armed && armedSince != 0L && (alt ?: 0f) < 0.3f) armedSince = 0L
 
+        smoothAlt?.let { flightPhase(it, t, now, s) }
+
         if (now - lastSample >= 200) {
             lastSample = now
             if (source.value == Source.DRONE) blackBox.log(t, link.stats.value, smoothAlt)
@@ -164,7 +178,11 @@ class FlightViewModel(app: Application) : AndroidViewModel(app) {
             altitudeM = smoothAlt,
             climbMps = climb,
             maxAltM = maxOf(d.maxAltM, smoothAlt ?: 0f),
-            flightSeconds = if (armedSince == 0L) d.flightSeconds else ((now - armedSince) / 1000).toInt(),
+            flightSeconds = when {
+                airborne -> ((now - takeoffAt) / 1000).toInt()
+                armedSince != 0L -> ((now - armedSince) / 1000).toInt()
+                else -> d.flightSeconds
+            },
             minutesLeft = minutesLeft(t.batteryPct),
             recording = recorder.isRecording,
             recSeconds = if (recorder.isRecording) d.recSeconds else 0,
@@ -174,36 +192,93 @@ class FlightViewModel(app: Application) : AndroidViewModel(app) {
         )
     }
 
+    private fun flightPhase(a: Float, t: Telemetry, now: Long, s: Settings) {
+        val ground = groundRef ?: a.also { groundRef = it }
+        if (!airborne) {
+            if (kotlin.math.abs(climb) < 0.2f) groundRef = ground + (a - ground) * 0.05f
+            if (a > ground + 1f) {
+                if (aboveSince == 0L) aboveSince = now
+                if (now - aboveSince >= 1200) {
+                    airborne = true; takeoffAt = aboveSince; lowSince = 0L
+                    flightMax = a; milestone = 0; nearLimit = false; minutesSpoken = false
+                    say("Taking off")
+                }
+            } else aboveSince = 0L
+            return
+        }
+
+        flightMax = maxOf(flightMax, a)
+        val k = if (s.feet) 3.28084f else 1f
+        val step = if (s.feet) 20f else 5f
+        val shown = a * k
+        val m = kotlin.math.floor(shown / step).toInt()
+        if (m > milestone && climb > 0.1f && shown < s.altLimitM * k * 0.85f) {
+            milestone = m
+            say("${(m * step).toInt()} ${if (s.feet) "feet" else "metres"}")
+        } else if (shown < (milestone - 0.6f) * step) milestone = kotlin.math.floor(shown / step + 0.4f).toInt()
+
+        if (a > s.altLimitM * 0.85f && a <= s.altLimitM && !nearLimit) { nearLimit = true; say("Approaching altitude limit") }
+        if (a < s.altLimitM * 0.75f) nearLimit = false
+
+        val left = minutesLeft(t.batteryPct)
+        if (left != null && left <= 2 && !minutesSpoken) { minutesSpoken = true; say("About $left minutes of flight left") }
+
+        if (a < ground + 0.6f && kotlin.math.abs(climb) < 0.3f) {
+            if (lowSince == 0L) lowSince = now
+            if (now - lowSince >= 3000) {
+                airborne = false; aboveSince = 0L; groundRef = a
+                val secs = ((lowSince - takeoffAt) / 1000).toInt()
+                val time = if (secs >= 60) "${secs / 60} minutes ${secs % 60} seconds" else "$secs seconds"
+                val high = "%.0f".format(flightMax * k)
+                say("Landed. Flight time $time. Highest $high ${if (s.feet) "feet" else "metres"}")
+                flash("Landed · ${secs / 60}:${"%02d".format(secs % 60)} in the air")
+            }
+        } else lowSince = 0L
+    }
+
     private fun alerts(t: Telemetry, alt: Float?, s: Settings): Alert? {
         val st = link.stats.value.state
         val b = t.batteryPct
         var out: Alert? = null
 
-        if (st == LinkState.CONNECTED) { wasConnected = true; lostSpoken = false }
+        if (st == LinkState.CONNECTED) {
+            if (!wasConnected) say(t.batteryPct?.let { "Connected. Battery $it percent" } ?: "Connected")
+            else if (lostSpoken) say("Signal restored")
+            wasConnected = true; lostSpoken = false
+        }
         if (wasConnected && st == LinkState.LOST) {
             out = Alert("Signal lost · move closer", Severity.WARNING)
-            if (!lostSpoken) { lostSpoken = true; say("Signal lost"); buzz() }
+            if (!lostSpoken) { lostSpoken = true; say("Signal lost", urgent = true); buzz() }
         }
 
         if (b != null) {
-            for (level in intArrayOf(30, 20, 10)) {
-                if (b <= level && spokenBatt > level) { spokenBatt = level; say("Battery $level percent"); buzz() }
+            for (level in intArrayOf(50, 30, 20, 10)) {
+                if (b <= level && spokenBatt > level) {
+                    spokenBatt = level
+                    when {
+                        level == 10 -> { say(if (airborne) "Battery critical. Land now" else "Battery critical", urgent = true); buzz() }
+                        level == 20 -> { say(if (airborne) "Battery low. Head back now" else "Battery low", urgent = true); buzz() }
+                        else -> say("Battery $level percent")
+                    }
+                }
             }
             if (b > spokenBatt + 5) spokenBatt = 101
             if (out == null && b <= 20) out = Alert("Low battery · $b%  Land soon", if (b <= 10) Severity.WARNING else Severity.CAUTION)
         }
         if (alt != null) {
             val over = alt > s.altLimitM
-            if (over && !overLimit) { say("Above altitude limit"); buzz() }
+            if (over && !overLimit) { say("Above altitude limit", urgent = true); buzz() }
             overLimit = over
             if (out == null && over) out = Alert("Above ${s.altLimitM.toInt()} m limit", Severity.CAUTION)
         }
+        if (t.returningHome && !rthSpoken) { rthSpoken = true; say("Returning home") }
+        if (!t.returningHome) rthSpoken = false
         if (out == null && t.returningHome) out = Alert("Returning home", Severity.INFO)
         return out
     }
 
-    private fun say(text: String) {
-        if (settings.value.voice) tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, text)
+    private fun say(text: String, urgent: Boolean = false) {
+        if (settings.value.voice) tts?.speak(text, if (urgent) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD, null, text)
     }
 
     private fun buzz() {
@@ -224,6 +299,7 @@ class FlightViewModel(app: Application) : AndroidViewModel(app) {
     fun toggleRecord() {
         if (recorder.isRecording) {
             recorder.stop(); recJob?.cancel()
+            say("Recording stopped")
             val src = recorder.lastSaved
             if (settings.value.cinematic && src != null) {
                 flash("Saved · making cinematic copy…")
@@ -234,6 +310,7 @@ class FlightViewModel(app: Application) : AndroidViewModel(app) {
         } else if (source.value == Source.DEMO) {
             flash("Recording needs the drone feed")
         } else if (recorder.start()) {
+            say("Recording")
             recJob = viewModelScope.launch {
                 var s = 0
                 while (true) { _derived.value = _derived.value.copy(recSeconds = s++, recording = true); delay(1000) }
@@ -242,7 +319,10 @@ class FlightViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun photoSaved(ok: Boolean) {
-        if (ok) _derived.value = _derived.value.copy(photos = _derived.value.photos + 1)
+        if (ok) {
+            shutter.play(MediaActionSound.SHUTTER_CLICK)
+            _derived.value = _derived.value.copy(photos = _derived.value.photos + 1)
+        }
         flash(if (ok) "Photo saved" else "Couldn't save photo")
     }
 
@@ -256,6 +336,7 @@ class FlightViewModel(app: Application) : AndroidViewModel(app) {
         source.value = if (source.value == Source.DRONE) Source.DEMO else Source.DRONE
         smoothAlt = null; climb = 0f; battHistory.clear(); armedSince = 0L
         altHist.clear(); kbpsHist.clear(); spokenBatt = 101; wasConnected = false
+        airborne = false; groundRef = null; aboveSince = 0L; lowSince = 0L; lostSpoken = false
         _derived.value = Derived()
     }
 
@@ -263,5 +344,6 @@ class FlightViewModel(app: Application) : AndroidViewModel(app) {
         recorder.stop(); drone.stop(); demo.stop()
         blackBox.close()
         tts?.shutdown()
+        shutter.release()
     }
 }
