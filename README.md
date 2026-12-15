@@ -26,6 +26,25 @@ Diagnostics shows everything happening on the link, from ports and codec details
 
 If the drone isn't around, demo mode uses the phone's camera, so you can try the interface on the ground.
 
+## The drone
+
+This is the drone Mach was built on. It started as a stock quad, and I opened it up and reworked it so it holds up better to crashes and hard landings.
+
+![The drone at night with its red nose light on and green glow under the arms](photos/drone-night.jpg)
+
+- The LED board is hot glued down at the corners, so vibration and crashes can't shake it loose.
+- The wires are glued where they leave the connectors, so a hard hit doesn't yank them out.
+- The battery bay and lower body are wrapped in an extra layer of blue tape that holds everything together.
+- A brighter 5 mm red LED on the nose makes it easy to spot in the dark.
+- The whole shell is covered in Hack Club stickers, taped over so they act as a laminated skin instead of peeling off.
+
+<p>
+  <img src="photos/drone-underside.jpg" width="49%" alt="Underside with the case open, LEDs lit, and a Hack Club Inside sticker">
+  <img src="photos/drone-board.jpg" width="49%" alt="Close-up of the LED board with glued-down wiring">
+</p>
+
+![The camera gimbal under the Hack Club sticker wrap](photos/drone-camera.jpg)
+
 ## How it talks to the drone
 
 The drone doesn't publish a protocol. I worked it out by reading how the stock app does it. The phone joins the drone's `NOT_...` Wi-Fi network and talks to it over UDP at `172.16.11.1`. One port starts the video, another receives it, and a third carries a heartbeat out and telemetry back. Mach only reads from the drone. You still fly with the physical remote.
