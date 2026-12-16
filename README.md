@@ -1,22 +1,21 @@
 # Mach
-
-The other day I was flying my drone and wondered what it was actually sending to my phone. So I watched the traffic from my laptop with Wireshark and Nmap, and worked out how the drone talks to its stock app, [Nabhyan](https://play.google.com/store/apps/details?id=com.lg.nabhyan). Nabhyan is a decent app for beginners, but I wanted more out of my drone and to test-pilot it up to its limits.
-
-Mach is the app I built for that. It puts a cockpit-style heads-up display on top of the live feed, with real altitude, battery levels and an idea of how much flying time you have left. **The drone was already sending all of this to the phone. The original app just never showed it to you.**
-
-**[Download the latest APK](https://github.com/hridhaan-s/mach/releases/latest/download/mach.apk)** for Android 10 or newer. Your phone will ask you to allow installs from your browser the first time.
-
 ![Mach in demo mode over a night city view: altitude, battery and link status on the HUD](screenshots/flight.png)
 
-## A tour of the app
+The other day I was flying my drone and wondered what it was actually sending to my phone. So I watched the traffic from my laptop with Wireshark and Nmap, and worked out how the drone talks to its stock app, [Nabhyan](https://play.google.com/store/apps/details?id=com.lg.nabhyan). Nabhyan is a decent app for beginners, but I wanted more out of my drone and to test-pilot it up to its maximum limits.
 
-Every screenshot below is the real app running in demo mode. Yellow labels point at each part.
+So I made Mach the app. It has a cockpit-style heads up display on top of the live feed, with real altitude, battery levels and an idea of how much flying time you have left. **The drone was already sending all of this to the phone. The original app just never showed it to you.** so I knew there much be more such things the drone must be sending to the app but they app wasn't rendering it so I knew I had to add some of those crazy features to this perhaps I made mach
+
+**[Download the latest APK](https://github.com/hridhaan-s/mach/releases/latest/download/mach.apk)** for Android 10 or newer. 
+
+Your phone might ask you to allow installs from your browser the first time.
+
+## A tour of the app
 
 ### The flight screen
 
 ![The flight screen with every part labelled](screenshots/tour-main.jpg)
 
-The drone streams 720p H.264 over its own Wi-Fi, and Mach draws all of this on top of the live video:
+My drone streams 720p H.264 over its own Wi-Fi, and Mach renders all of this on top of the live video:
 
 - **Link quality** (top left) shows where the video comes from, plus its resolution, frame rate and bitrate.
 - **Time and phone battery** sit in the top middle.
@@ -25,16 +24,16 @@ The drone streams 720p H.264 over its own Wi-Fi, and Mach draws all of this on t
 - **Flight time and max height** sit under it.
 - **The height tape** on the right edge shows the same height, with your limit marked in orange.
 - **Drone / demo** switches between the real drone and demo mode, which uses the phone's camera so you can try everything on the ground.
-- **Enhance, grid and cinematic** are quick toggles for the camera looks shown further down.
+- **Enhance, grid and cinematic** are quick toggles for the camera looks shown further down that digitally enhance the quality making it really better and brighter it also removes Windiness from the video 
 - **Photo and record** save from the drone's feed. The photo and record buttons on the physical remote work too.
-- **Gallery** opens everything you've shot.
+- **Gallery** opens everything you've shot in high quality and even enhanced quality
 - **Learn, diagnostics and settings** open the side panels below.
 
 ### Altitude warning
 
 ![Above the altitude limit: the warning banner, red number and orange limit line](screenshots/tour-alert.jpg)
 
-Pick a limit in settings (10, 15, 20 or 30 m). As you get close, the number turns orange. Go over it and a warning appears at the top, the number turns red, and the tape shows exactly where the limit is.
+You can pick a limit in settings (10, 15, 20 or 30 m). As you get close, the number turns orange. Go over it and a warning appears at the top, the number turns red, and the tape shows exactly where the limit is and so you know when to stop the drone 
 
 ### Grid and Enhance
 
@@ -109,7 +108,7 @@ When you switch to the drone and it isn't connected yet, Mach shows a card telli
 
 ## The drone
 
-This is the drone Mach was built on. It started as a stock quad, and I opened it up and reworked it so it holds up better to crashes and hard landings.
+This is the drone Mach was built for and It started as a stock quad and I opened it up and reworked it so it holds up better to crashes and hard landings and made it look more Hacky with My Hack Club stickers 
 
 ![The drone at night with its red nose light on and green glow under the arms](photos/drone-night.jpg)
 
@@ -130,11 +129,9 @@ This is the drone Mach was built on. It started as a stock quad, and I opened it
 
 The drone doesn't publish a protocol. I worked it out by reading how the stock app does it. The phone joins the drone's `NOT_...` Wi-Fi network and talks to it over UDP at `172.16.11.1`. One port starts the video, another receives it, and a third carries a heartbeat out and telemetry back. Mach only reads from the drone. You still fly with the physical remote.
 
-Other drones from the same family that use the MJPEG stream on `192.168.28.1` aren't supported.
-
 ## Building
 
-It's a regular Gradle project with Kotlin and Jetpack Compose. It targets Android 15 and runs on Android 10 or newer.
+It's a Gradle project with Kotlin and Jetpack Compose. It targets Android 15 and runs on Android 10 or newer.
 
 ```sh
 git clone https://github.com/hridhaan-s/mach.git
