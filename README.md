@@ -8,23 +8,104 @@ Mach is the app I built for that. It puts a cockpit-style heads-up display on to
 
 ![Mach in demo mode over a night city view: altitude, battery and link status on the HUD](screenshots/flight.png)
 
-## What it does
+## A tour of the app
 
-The drone streams 720p H.264 over its own Wi-Fi network. Mach decodes that stream directly and draws the HUD over it. At the top you get the link quality (resolution, frame rate, bitrate and packet loss), the time, the drone battery, the remote's battery and an estimate of the minutes left. That estimate comes from how fast the battery has been dropping during this flight, and it keeps 15% in reserve so "0 min" still means you can land. I wanted the app to push you toward landing safely, not run the battery flat in the air.
+Every screenshot below is the real app running in demo mode. Yellow labels point at each part.
 
-On the left is the altitude card. It shows height in metres or feet, the climb rate and a small chart of the last minute. A tape on the right edge shows the same height with your limit marked in orange. You pick the limit in settings (10, 15, 20 or 30 m). When you get close to it the number turns orange, and over it a warning appears at the top. Mach also talks to you while you fly, so you don't have to look down at the phone. It notices on its own when you take off and when you land, and says so. It calls out your height every 5 m on the way up and warns you before you reach the limit. It also tells you when the battery hits 50, 30, 20 and 10 percent and when about two minutes of flying are left. When you land you hear how long the flight was and how high you went. Lost signal, the drone flying itself home, and starting or stopping a recording all get a callout too, and the urgent ones vibrate the phone as well.
+### The flight screen
 
-![Settings panel open while the altitude warning is showing](screenshots/settings.png)
+![The flight screen with every part labelled](screenshots/tour-main.jpg)
 
-Recording saves the drone's H.264 stream straight into an MP4 without re-encoding it, so you get exactly what the camera sent. Photos are grabbed from the feed and lightly sharpened and color corrected if Enhance is on. The photo and record buttons on the physical remote work too. Everything lands in `Pictures/Mach` and `Movies/Mach`, and there's a gallery inside the app for looking back at it.
+The drone streams 720p H.264 over its own Wi-Fi, and Mach draws all of this on top of the live video:
 
-Cinematic mode crops the view to 2.39:1 with a film-style grade. Each recording also gets a graded widescreen copy saved next to the original. Under Learn there are guided shots like the dronie, rise reveal, push in and pull back. Each one tells you where to start and what to do with the sticks, and it can start and stop recording for you. There are also short practice drills for holding a hover and climbing smoothly.
+- **Link quality** (top left) shows where the video comes from, plus its resolution, frame rate and bitrate.
+- **Time and phone battery** sit in the top middle.
+- **Drone and remote battery** are top right, next to an estimate of the minutes of flying left. The estimate comes from how fast the battery has been dropping this flight, and it keeps 15% in reserve so "0 min" still means you can land.
+- **The altitude card** shows your height in metres or feet, your climb rate and a chart of the last 60 seconds.
+- **Flight time and max height** sit under it.
+- **The height tape** on the right edge shows the same height, with your limit marked in orange.
+- **Drone / demo** switches between the real drone and demo mode, which uses the phone's camera so you can try everything on the ground.
+- **Enhance, grid and cinematic** are quick toggles for the camera looks shown further down.
+- **Photo and record** save from the drone's feed. The photo and record buttons on the physical remote work too.
+- **Gallery** opens everything you've shot.
+- **Learn, diagnostics and settings** open the side panels below.
 
-![Cinematic mode with the diagnostics panel open](screenshots/cinematic.png)
+### Altitude warning
 
-Diagnostics shows everything happening on the link, from ports and codec details down to jitter and the raw telemetry fields. Every flight is also logged to a CSV file with altitude and battery readings, which helped a lot when working out what the raw numbers mean.
+![Above the altitude limit: the warning banner, red number and orange limit line](screenshots/tour-alert.jpg)
 
-If the drone isn't around, demo mode uses the phone's camera, so you can try the interface on the ground.
+Pick a limit in settings (10, 15, 20 or 30 m). As you get close, the number turns orange. Go over it and a warning appears at the top, the number turns red, and the tape shows exactly where the limit is.
+
+### Grid and Enhance
+
+![Rule-of-thirds grid and Enhance turned on](screenshots/tour-grid.jpg)
+
+**Grid** draws rule-of-thirds lines to help you frame a shot. **Enhance** lightly sharpens and colour corrects the view, and photos you take with it on.
+
+### Cinematic mode
+
+![Cinematic mode turned on](screenshots/tour-cine.jpg)
+
+Cinematic mode crops the view to 2.39:1 with a film-style colour grade and hides the height tape for a cleaner frame. Every recording also gets a graded widescreen copy saved next to the original.
+
+### Clean view
+
+![The HUD hidden, showing only the video](screenshots/tour-clean.jpg)
+
+Tap anywhere on the video to hide the HUD, and tap again to bring it back.
+
+### Settings
+
+![Settings: flight, altitude sensor, camera and about](screenshots/tour-settings.jpg)
+
+- **Altitude limit** sets where the warnings kick in.
+- **Units** switches between metres and feet.
+- **Voice callouts** turns the spoken alerts on or off (more on those below).
+- **Raw unit** calibrates the barometer. Hover at a height you know, like 2 m, and pick the unit that makes the readout match.
+- **Zero** sets your current height as the ground.
+- **Cinematic mode, Enhance image and Grid** are the same toggles as on the flight screen.
+
+### Diagnostics
+
+![Diagnostics: link, video and telemetry](screenshots/tour-diag.jpg)
+
+Diagnostics shows everything happening on the link. **Link** has the connection state, source and UDP ports. **Video** has the codec, resolution, frame rate, bitrate, frame size, keyframe interval, jitter, packet loss, frame and packet counts, and a 60-second bitrate chart. **Telemetry** has the update rate, altitude, raw unit, climb speed, both batteries, whether the motors are armed, and the fly mode. With the real drone connected, the raw telemetry fields show up at the bottom too.
+
+### Learn
+
+![Learn: guided shots and flying drills](screenshots/tour-learn.jpg)
+
+Learn has seven guided cinematic shots: dronie, rise reveal, push in, pull back, pedestal down, fly over and orbit. Each one shows a small diagram of the move, how hard it is and how long it takes. Below them are three flying drills for practising control.
+
+### Taking a guided shot
+
+![A guided shot: the plan on the left, live coaching on the right](screenshots/tour-shot.jpg)
+
+Open a shot to see the move drawn out, the target climb speed and three simple steps. Tap **Start take** and Mach counts down, starts recording for you and coaches your pace live ("climb a bit faster"), with a progress bar and the seconds left. At the end it gives you a smoothness score.
+
+### Flying drills
+
+![The hover hold drill running](screenshots/tour-drill.jpg)
+
+The drills are **hover hold** (stay within ±0.3 m for 20 s), **step up, step down** (climb 2 m, hold, come back down, hold) and **smooth climb** (climb 3 m without going faster than 0.8 m/s). A card at the top gives live tips, a countdown and your progress while it watches your altitude.
+
+### Gallery
+
+![The gallery, with filters for photos, videos and cinematic](screenshots/tour-gallery.jpg)
+
+Everything you shoot lands in `Pictures/Mach` and `Movies/Mach` and shows up here, grouped by day. You can filter by photos, videos or cinematic copies. It's empty in this screenshot because the emulator never had a real drone feed to save from.
+
+### Waiting for the drone
+
+![The flight screen while it waits for the drone](screenshots/tour-waiting.jpg)
+
+When you switch to the drone and it isn't connected yet, Mach shows a card telling you to join its `NOT_...` Wi-Fi network, and the batteries stay blank until data arrives.
+
+### What you can't see in a screenshot
+
+- **Voice callouts.** Mach notices on its own when you take off and land, and says so. It calls out your height every 5 m on the way up, warns you before the limit, and tells you when the battery hits 50, 30, 20 and 10 percent and when about two minutes of flying are left. When you land you hear how long the flight was and how high you went. Lost signal, the drone flying itself home, and starting or stopping a recording get a callout too, and the urgent ones vibrate the phone.
+- **Lossless recording.** Videos save the drone's H.264 stream straight into an MP4 without re-encoding, so you get exactly what the camera sent.
+- **Flight logs.** Every flight is logged to a CSV file with altitude and battery readings.
 
 ## The drone
 
@@ -67,6 +148,6 @@ Release builds are signed with a key that isn't in this repo. Without it, `assem
 
 ## Notes
 
-The top screenshot is the real app running in demo mode, with an aerial photo from [DroneXL](https://dronexl.co) in place of the camera feed and made-up flight data. The other screenshots are mockups drawn from the app's layout. None of them are captures from a real flight.
+All the screenshots are the real app running in demo mode on an emulator, with an aerial photo from [DroneXL](https://dronexl.co) in place of the camera feed and made-up flight data. None of them are captures from a real flight.
 
 Altitude comes from the drone's barometer, which drifts. If the readout looks wrong, hover at a height you know and switch the raw unit in settings until it matches, or use Zero to reset it on the ground.
