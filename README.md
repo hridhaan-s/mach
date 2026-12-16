@@ -6,7 +6,7 @@ Mach is the app I built for that. It puts a cockpit-style heads-up display on to
 
 **[Download the latest APK](https://github.com/hridhaan-s/mach/releases/latest/download/mach.apk)** for Android 10 or newer. Your phone will ask you to allow installs from your browser the first time.
 
-![Mach in flight: altitude, battery and link status over the live video](screenshots/flight.png)
+![Mach in demo mode over a night city view: altitude, battery and link status on the HUD](screenshots/flight.png)
 
 ## What it does
 
@@ -67,6 +67,6 @@ Release builds are signed with a key that isn't in this repo. Without it, `assem
 
 ## Notes
 
-The screenshots are mockups drawn from the app's layout with made-up flight data. They aren't captures from a real flight.
+The top screenshot is the real app running in demo mode, with an aerial photo from [DroneXL](https://dronexl.co) in place of the camera feed and made-up flight data. The other screenshots are mockups drawn from the app's layout. None of them are captures from a real flight.
 
 Altitude comes from the drone's barometer, which drifts. If the readout looks wrong, hover at a height you know and switch the raw unit in settings until it matches, or use Zero to reset it on the ground.
